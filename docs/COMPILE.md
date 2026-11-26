@@ -10,7 +10,7 @@ Document for building the program from source.
 * Optional: Eigen or OpenBLAS library
 * Optional: CUDA 10.x - 13.x library
 * Optional: cuDNN 7.x - 9.x library
-* Optional: TensorRT 8.5 or higher library
+* Optional: TensorRT 10.0 or higher library
 * Optional: zlib library
 
 ## Default Compiling (Ubuntu or MacOS)

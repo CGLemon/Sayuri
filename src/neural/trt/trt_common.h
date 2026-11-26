@@ -6,8 +6,14 @@
 #include <stdexcept>
 
 #include "NvInfer.h"
+#include "NvInferVersion.h"
 #include "utils/format.h"
 #include "utils/log.h"
+
+// TensorRT 11 removes the weakly typed networks.
+#if NV_TENSORRT_MAJOR >= 11
+#define TRT_STRONGLY_TYPED
+#endif
 
 namespace trt {
 

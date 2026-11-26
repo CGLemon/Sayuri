@@ -77,9 +77,7 @@ void TrtForwardPipe::Construct(ForwardPipeOption option, std::shared_ptr<DNNWeig
     BatchForwardPipe::SetForwardingSize(batch_size);
 
     if (board_size_ >= board_size && batch_size <= max_batch_per_nn_) {
-        // TensorRT batches already carry an input mask, and BatchForwardPipe
-        // can reorder between the requested board size and the constructed NN
-        // board size. Reuse an existing larger engine instead of rebuilding it.
+        // The input mask lets a larger engine run the smaller boards.
         return;
     }
     Release();
@@ -181,12 +179,12 @@ bool TrtForwardPipe::TrtEngine::Build(bool dump_gpu_info,
         return false;
     }
 
+#ifndef TRT_STRONGLY_TYPED
     if (handles_.fp16) {
         config->setFlag(nvinfer1::BuilderFlag::kFP16);
-
-        // Honor the layers which are required to run in FP32.
         config->setFlag(nvinfer1::BuilderFlag::kPREFER_PRECISION_CONSTRAINTS);
     }
+#endif
 
     auto profile = builder->createOptimizationProfile();
     if (!profile) {
@@ -428,21 +426,25 @@ bool TrtForwardPipe::TrtEngine::BuildNetwork(trt::InferPtr<nvinfer1::INetworkDef
         "InputMask", nvinfer1::DataType::kFLOAT, nvinfer1::Dims4(-1, 1, board_size_, board_size_));
     TRT_ASSERT(input_mask_ != nullptr);
     input_mask_->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
+    mask_ = CastTensor(network, input_mask_, GetComputeType());
 
-    mask_sum_layer_ =
+    auto mask_sum_layer =
         network->addReduce(*input_mask_, nvinfer1::ReduceOperation::kSUM, 1U << 2 | 1U << 3, true);
+    mask_sum_ = CastTensor(network, mask_sum_layer->getOutput(0), GetComputeType());
     auto mask_width_layer =
-        network->addUnary(*mask_sum_layer_->getOutput(0), nvinfer1::UnaryOperation::kSQRT);
+        network->addUnary(*mask_sum_layer->getOutput(0), nvinfer1::UnaryOperation::kSQRT);
 
     auto mask_scale_shift = std::make_unique<float[]>(1);
     auto mask_scale_scale = std::make_unique<float[]>(1);
     mask_scale_shift[0] = -1.4f;
     mask_scale_scale[0] = 0.1f;
-    mask_scale_layer_ = network->addScale(*mask_width_layer->getOutput(0),
-                                          nvinfer1::ScaleMode::kUNIFORM,
-                                          {nvinfer1::DataType::kFLOAT, mask_scale_shift.get(), 1},
-                                          {nvinfer1::DataType::kFLOAT, mask_scale_scale.get(), 1},
-                                          {nvinfer1::DataType::kFLOAT, nullptr, 0});
+    auto mask_scale_layer =
+        network->addScale(*mask_width_layer->getOutput(0),
+                          nvinfer1::ScaleMode::kUNIFORM,
+                          {nvinfer1::DataType::kFLOAT, mask_scale_shift.get(), 1},
+                          {nvinfer1::DataType::kFLOAT, mask_scale_scale.get(), 1},
+                          {nvinfer1::DataType::kFLOAT, nullptr, 0});
+    mask_scale_ = CastTensor(network, mask_scale_layer->getOutput(0), GetComputeType());
     extra_weights_.push_back(std::move(mask_scale_shift));
     extra_weights_.push_back(std::move(mask_scale_scale));
 
@@ -463,11 +465,12 @@ bool TrtForwardPipe::TrtEngine::BuildNetwork(trt::InferPtr<nvinfer1::INetworkDef
     auto mask_quad_scale = std::make_unique<float[]>(1);
     mask_quad_shift[0] = -0.1f;
     mask_quad_scale[0] = 0.01f;
-    mask_quad_layer_ = network->addScale(*mask_center_square_layer->getOutput(0),
-                                         nvinfer1::ScaleMode::kUNIFORM,
-                                         {nvinfer1::DataType::kFLOAT, mask_quad_shift.get(), 1},
-                                         {nvinfer1::DataType::kFLOAT, mask_quad_scale.get(), 1},
-                                         {nvinfer1::DataType::kFLOAT, nullptr, 0});
+    auto mask_quad_layer = network->addScale(*mask_center_square_layer->getOutput(0),
+                                             nvinfer1::ScaleMode::kUNIFORM,
+                                             {nvinfer1::DataType::kFLOAT, mask_quad_shift.get(), 1},
+                                             {nvinfer1::DataType::kFLOAT, mask_quad_scale.get(), 1},
+                                             {nvinfer1::DataType::kFLOAT, nullptr, 0});
+    mask_quad_ = CastTensor(network, mask_quad_layer->getOutput(0), GetComputeType());
     extra_weights_.push_back(std::move(mask_quad_shift));
     extra_weights_.push_back(std::move(mask_quad_scale));
 
@@ -488,7 +491,7 @@ bool TrtForwardPipe::TrtEngine::BuildNetwork(trt::InferPtr<nvinfer1::INetworkDef
     input_feature->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
 
     auto initial_conv_layer = BuildConvLayer(network,
-                                             input_feature,
+                                             CastTensor(network, input_feature, GetComputeType()),
                                              weights_->input_conv.GetFilter(),
                                              weights_->input_conv.GetInputs(),
                                              weights_->input_conv.GetOutputs(),
@@ -742,12 +745,9 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildTransformerBlock(
     const auto attn_channels = num_heads * head_dim;
     const auto num_intersections = board_size_ * board_size_;
 
-    // The self-attention sublayer. Every intersection is a token, so the
-    // fullyconnect layers are the 1x1 convolution.
-    auto attn_norm_layer = BuildRMSNormLayer(network, input, block->attn_norm.GetGammas());
+    auto attn_norm = BuildRMSNormLayer(network, input, block->attn_norm.GetGammas());
 
-    // Fold the attention scale into the query projection. The RoPE is linear,
-    // so it is the same as scaling the scores.
+    // The RoPE is linear, so scaling the queries is the same as scaling the scores.
     const auto scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
     auto q_weights = block->q_proj.GetWeights();
     auto q_biases = block->q_proj.GetBiases();
@@ -759,43 +759,36 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildTransformerBlock(
     }
 
     auto q_proj_layer = BuildConvLayer(network,
-                                       attn_norm_layer->getOutput(0),
+                                       attn_norm,
                                        1,
                                        block->q_proj.GetInputs(),
                                        block->q_proj.GetOutputs(),
                                        q_weights,
                                        q_biases);
     auto k_proj_layer = BuildConvLayer(network,
-                                       attn_norm_layer->getOutput(0),
+                                       attn_norm,
                                        1,
                                        block->k_proj.GetInputs(),
                                        block->k_proj.GetOutputs(),
                                        block->k_proj.GetWeights(),
                                        block->k_proj.GetBiases());
     auto v_proj_layer = BuildConvLayer(network,
-                                       attn_norm_layer->getOutput(0),
+                                       attn_norm,
                                        1,
                                        block->v_proj.GetInputs(),
                                        block->v_proj.GetOutputs(),
                                        block->v_proj.GetWeights(),
                                        block->v_proj.GetBiases());
 
-    // The queries, keys and values are [N, heads, head_dim, S].
     auto rotary_matrix_layer = BuildRotaryMatrixLayer(network, block->rope.GetFrequencies());
-    auto queries_layer = BuildRotaryEmbeddingLayer(network,
-                                                   q_proj_layer->getOutput(0),
-                                                   rotary_matrix_layer->getOutput(0),
-                                                   num_heads,
-                                                   head_dim);
-    auto keys_layer = BuildRotaryEmbeddingLayer(network,
-                                                k_proj_layer->getOutput(0),
-                                                rotary_matrix_layer->getOutput(0),
-                                                num_heads,
-                                                head_dim);
+    auto rotary_matrix = CastTensor(network, rotary_matrix_layer->getOutput(0), GetComputeType());
+    auto queries_layer = BuildRotaryEmbeddingLayer(
+        network, q_proj_layer->getOutput(0), rotary_matrix, num_heads, head_dim);
+    auto keys_layer = BuildRotaryEmbeddingLayer(
+        network, k_proj_layer->getOutput(0), rotary_matrix, num_heads, head_dim);
     auto values_layer = network->addShuffle(*v_proj_layer->getOutput(0));
     values_layer->setReshapeDimensions(nvinfer1::Dims4(0, num_heads, head_dim, num_intersections));
 
-    // scores[i, j] = dot(queries[:, i], keys[:, j])
     auto scores_layer = network->addMatrixMultiply(*queries_layer->getOutput(0),
                                                    nvinfer1::MatrixOperation::kTRANSPOSE,
                                                    *keys_layer->getOutput(0),
@@ -807,7 +800,6 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildTransformerBlock(
     auto softmax_layer = network->addSoftMax(*scores_mask_layer->getOutput(0));
     softmax_layer->setAxes(1U << 3);
 
-    // attention[:, i] = sum_j scores[i, j] * values[:, j]
     auto attention_layer = network->addMatrixMultiply(*values_layer->getOutput(0),
                                                       nvinfer1::MatrixOperation::kNONE,
                                                       *softmax_layer->getOutput(0),
@@ -827,12 +819,11 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildTransformerBlock(
     auto attn_merge_layer = network->addElementWise(
         *input, *out_proj_mask_layer->getOutput(0), nvinfer1::ElementWiseOperation::kSUM);
 
-    // The gated feedforward sublayer.
-    auto ffn_norm_layer =
+    auto ffn_norm =
         BuildRMSNormLayer(network, attn_merge_layer->getOutput(0), block->ffn_norm.GetGammas());
 
     auto ffn_fc1_layer = BuildConvLayer(network,
-                                        ffn_norm_layer->getOutput(0),
+                                        ffn_norm,
                                         1,
                                         block->ffn_fc1.GetInputs(),
                                         block->ffn_fc1.GetOutputs(),
@@ -841,7 +832,7 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildTransformerBlock(
     auto ffn_fc1_activation =
         BuildActivationLayer(network, ffn_fc1_layer->getOutput(0), weights_->default_act, false);
     auto ffn_gate_layer = BuildConvLayer(network,
-                                         ffn_norm_layer->getOutput(0),
+                                         ffn_norm,
                                          1,
                                          block->ffn_gate.GetInputs(),
                                          block->ffn_gate.GetOutputs(),
@@ -975,11 +966,7 @@ void TrtForwardPipe::TrtEngine::BuildPolicyHead(
                                           weights_->prob_conv.GetOutputs(),
                                           weights_->prob_conv.GetWeights(),
                                           weights_->prob_conv.GetBiases());
-    auto output_prob = prob_conv_layer->getOutput(0);
-    network->markOutput(*output_prob);
-    output_prob->setName("output_prob");
-    output_prob->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
-    output_prob->setType(nvinfer1::DataType::kFLOAT);
+    MarkOutput(network, prob_conv_layer->getOutput(0), "output_prob");
 
     auto pass_layer = BuildConvLayer(network,
                                      policy_inter_act->getOutput(0),
@@ -988,11 +975,7 @@ void TrtForwardPipe::TrtEngine::BuildPolicyHead(
                                      weights_->pass_fc.GetOutputs(),
                                      weights_->pass_fc.GetWeights(),
                                      weights_->pass_fc.GetBiases());
-    auto output_prob_pass = pass_layer->getOutput(0);
-    network->markOutput(*output_prob_pass);
-    output_prob_pass->setName("output_prob_pass");
-    output_prob_pass->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
-    output_prob_pass->setType(nvinfer1::DataType::kFLOAT);
+    MarkOutput(network, pass_layer->getOutput(0), "output_prob_pass");
 }
 
 void TrtForwardPipe::TrtEngine::BuildValueHead(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
@@ -1014,11 +997,7 @@ void TrtForwardPipe::TrtEngine::BuildValueHead(trt::InferPtr<nvinfer1::INetworkD
                                           weights_->v_ownership.GetOutputs(),
                                           weights_->v_ownership.GetWeights(),
                                           weights_->v_ownership.GetBiases());
-    auto output_ownership = ownership_layer->getOutput(0);
-    network->markOutput(*output_ownership);
-    output_ownership->setName("output_ownership");
-    output_ownership->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
-    output_ownership->setType(nvinfer1::DataType::kFLOAT);
+    MarkOutput(network, ownership_layer->getOutput(0), "output_ownership");
 
     auto value_pool_layer = BuildGPoolLayer(network, value_act_layer->getOutput(0), true);
     auto value_inter_layer = BuildConvLayer(network,
@@ -1037,11 +1016,7 @@ void TrtForwardPipe::TrtEngine::BuildValueHead(trt::InferPtr<nvinfer1::INetworkD
                                            weights_->v_misc.GetOutputs(),
                                            weights_->v_misc.GetWeights(),
                                            weights_->v_misc.GetBiases());
-    auto output_val = value_misc_layer->getOutput(0);
-    network->markOutput(*output_val);
-    output_val->setName("output_val");
-    output_val->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
-    output_val->setType(nvinfer1::DataType::kFLOAT);
+    MarkOutput(network, value_misc_layer->getOutput(0), "output_val");
 }
 
 nvinfer1::ILayer*
@@ -1153,18 +1128,15 @@ TrtForwardPipe::TrtEngine::BuildGPoolLayer(trt::InferPtr<nvinfer1::INetworkDefin
                                            bool is_value_head) {
     auto gpool_sum_layer =
         network->addReduce(*input, nvinfer1::ReduceOperation::kSUM, 1U << 2 | 1U << 3, true);
-    auto gpool_mean_layer = network->addElementWise(*gpool_sum_layer->getOutput(0),
-                                                    *mask_sum_layer_->getOutput(0),
-                                                    nvinfer1::ElementWiseOperation::kDIV);
-    auto gpool_mean_scale_layer = network->addElementWise(*gpool_mean_layer->getOutput(0),
-                                                          *mask_scale_layer_->getOutput(0),
-                                                          nvinfer1::ElementWiseOperation::kPROD);
+    auto gpool_mean_layer = network->addElementWise(
+        *gpool_sum_layer->getOutput(0), *mask_sum_, nvinfer1::ElementWiseOperation::kDIV);
+    auto gpool_mean_scale_layer = network->addElementWise(
+        *gpool_mean_layer->getOutput(0), *mask_scale_, nvinfer1::ElementWiseOperation::kPROD);
 
     nvinfer1::ILayer* third_input_layer = nullptr;
     if (is_value_head) {
-        third_input_layer = network->addElementWise(*gpool_mean_layer->getOutput(0),
-                                                    *mask_quad_layer_->getOutput(0),
-                                                    nvinfer1::ElementWiseOperation::kPROD);
+        third_input_layer = network->addElementWise(
+            *gpool_mean_layer->getOutput(0), *mask_quad_, nvinfer1::ElementWiseOperation::kPROD);
     } else {
         auto shift_weights = std::make_unique<float[]>(1);
         shift_weights[0] = -1.0f;
@@ -1185,7 +1157,9 @@ TrtForwardPipe::TrtEngine::BuildGPoolLayer(trt::InferPtr<nvinfer1::INetworkDefin
         extra_weights_.push_back(std::move(scale_weights));
 
         auto add_layer = network->addElementWise(
-            *input, *scale_layer->getOutput(0), nvinfer1::ElementWiseOperation::kSUM);
+            *input,
+            *CastTensor(network, scale_layer->getOutput(0), GetComputeType()),
+            nvinfer1::ElementWiseOperation::kSUM);
         third_input_layer = network->addReduce(
             *add_layer->getOutput(0), nvinfer1::ReduceOperation::kMAX, 1U << 2 | 1U << 3, true);
     }
@@ -1201,22 +1175,25 @@ TrtForwardPipe::TrtEngine::BuildGPoolLayer(trt::InferPtr<nvinfer1::INetworkDefin
 nvinfer1::ILayer*
 TrtForwardPipe::TrtEngine::BuildMaskLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
                                           nvinfer1::ITensor* input) {
-    TRT_ASSERT(input_mask_ != nullptr);
-    return network->addElementWise(*input, *input_mask_, nvinfer1::ElementWiseOperation::kPROD);
+    TRT_ASSERT(mask_ != nullptr);
+    return network->addElementWise(*input, *mask_, nvinfer1::ElementWiseOperation::kPROD);
 }
 
-nvinfer1::ILayer*
+nvinfer1::ITensor*
 TrtForwardPipe::TrtEngine::BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
                                              nvinfer1::ITensor* input,
                                              const std::vector<float>& gammas) {
     const auto channels = gammas.size();
 
+    // The squares overflow easily in FP16, so keep the normalization in FP32
+    // like the Python and the CUDA implementations.
+    auto input_fp32 = CastTensor(network, input, nvinfer1::DataType::kFLOAT);
+
     auto square_layer =
-        network->addElementWise(*input, *input, nvinfer1::ElementWiseOperation::kPROD);
+        network->addElementWise(*input_fp32, *input_fp32, nvinfer1::ElementWiseOperation::kPROD);
     auto mean_layer = network->addReduce(
         *square_layer->getOutput(0), nvinfer1::ReduceOperation::kAVG, 1U << 1, true);
 
-    // (mean + epsilon)^(-0.5)
     auto epsilon_shift = std::make_unique<float[]>(1);
     auto rsqrt_power = std::make_unique<float[]>(1);
     epsilon_shift[0] = 1e-6f;
@@ -1230,10 +1207,9 @@ TrtForwardPipe::TrtEngine::BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDef
     extra_weights_.push_back(std::move(rsqrt_power));
 
     auto norm_layer = network->addElementWise(
-        *input, *rsqrt_layer->getOutput(0), nvinfer1::ElementWiseOperation::kPROD);
+        *input_fp32, *rsqrt_layer->getOutput(0), nvinfer1::ElementWiseOperation::kPROD);
 
-    // The squares overflow easily in FP16, so keep the normalization in FP32
-    // like the Python and the CUDA implementations.
+#ifndef TRT_STRONGLY_TYPED
     if (handles_.fp16) {
         for (auto* layer :
              std::array<nvinfer1::ILayer*, 4>{square_layer, mean_layer, rsqrt_layer, norm_layer}) {
@@ -1241,6 +1217,7 @@ TrtForwardPipe::TrtEngine::BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDef
             layer->setOutputType(0, nvinfer1::DataType::kFLOAT);
         }
     }
+#endif
 
     auto gamma_weights = std::make_unique<float[]>(channels);
     std::copy(std::begin(gammas), std::end(gammas), gamma_weights.get());
@@ -1251,7 +1228,7 @@ TrtForwardPipe::TrtEngine::BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDef
         {nvinfer1::DataType::kFLOAT, gamma_weights.get(), static_cast<int64_t>(channels)},
         {nvinfer1::DataType::kFLOAT, nullptr, 0});
     extra_weights_.push_back(std::move(gamma_weights));
-    return gamma_layer;
+    return CastTensor(network, gamma_layer->getOutput(0), GetComputeType());
 }
 
 nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildRotaryMatrixLayer(
@@ -1260,9 +1237,6 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildRotaryMatrixLayer(
     const auto num_intersections = board_size_ * board_size_;
     const auto matrix_size = static_cast<int64_t>(num_pairs) * 4 * num_intersections;
 
-    // One 2x2 rotation matrix per element pair, per intersection. The layout is
-    // [1, pairs, 2 (output), 2 (input), S]. The angles only depend on the weights
-    // and the board size, so they are computed here.
     auto matrix_weights = std::make_unique<float[]>(matrix_size);
     for (int p = 0; p < num_pairs; ++p) {
         const auto freq_x = frequencies[2 * p + 0];
@@ -1299,9 +1273,6 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildRotaryEmbeddingLayer(
     const auto num_pairs = num_heads * head_dim / 2;
     const auto num_intersections = board_size_ * board_size_;
 
-    // Rotate the adjacent element pairs of the heads by broadcasting them over
-    // the rows of the matrices, [N, pairs, 1, 2, S] x [1, pairs, 2, 2, S], then
-    // summing the products of each row.
     auto pair_layer = network->addShuffle(*input);
     pair_layer->setReshapeDimensions(nvinfer1::Dims{5, {0, num_pairs, 1, 2, num_intersections}});
     auto product_layer = network->addElementWise(
@@ -1321,9 +1292,7 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildAttentionMaskLayer(
     }
     TRT_ASSERT(input_mask_ != nullptr);
 
-    // The bias is 0 on the board and the large negative value out of the board,
-    // so the softmax ignores the keys out of the board. The value is the same as
-    // the max pooling of the global pooling layer.
+    // The same out-of-board value as the max pooling of the global pooling layer.
     auto bias_shift = std::make_unique<float[]>(1);
     auto bias_scale = std::make_unique<float[]>(1);
     bias_shift[0] = -5000.0f;
@@ -1336,10 +1305,44 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildAttentionMaskLayer(
     extra_weights_.push_back(std::move(bias_shift));
     extra_weights_.push_back(std::move(bias_scale));
 
-    auto keys_layer = network->addShuffle(*bias_layer->getOutput(0));
+    auto keys_layer =
+        network->addShuffle(*CastTensor(network, bias_layer->getOutput(0), GetComputeType()));
     keys_layer->setReshapeDimensions(nvinfer1::Dims4(0, 1, 1, board_size_ * board_size_));
     attn_mask_layer_ = keys_layer;
     return attn_mask_layer_;
+}
+
+nvinfer1::ITensor*
+TrtForwardPipe::TrtEngine::CastTensor(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
+                                      nvinfer1::ITensor* input,
+                                      nvinfer1::DataType type) {
+#ifdef TRT_STRONGLY_TYPED
+    if (input->getType() != type) {
+        auto cast_layer = network->addCast(*input, type);
+        TRT_ASSERT(cast_layer != nullptr);
+        return cast_layer->getOutput(0);
+    }
+#else
+    (void)network;
+    (void)type;
+#endif
+    return input;
+}
+
+void TrtForwardPipe::TrtEngine::MarkOutput(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
+                                           nvinfer1::ITensor* output,
+                                           const char* name) {
+    output = CastTensor(network, output, nvinfer1::DataType::kFLOAT);
+    network->markOutput(*output);
+    output->setName(name);
+    output->setAllowedFormats(1U << static_cast<int>(nvinfer1::TensorFormat::kLINEAR));
+#ifndef TRT_STRONGLY_TYPED
+    output->setType(nvinfer1::DataType::kFLOAT);
+#endif
+}
+
+nvinfer1::DataType TrtForwardPipe::TrtEngine::GetComputeType() const {
+    return handles_.fp16 ? nvinfer1::DataType::kHALF : nvinfer1::DataType::kFLOAT;
 }
 
 std::vector<OutputResult>
@@ -1579,9 +1582,10 @@ void TrtForwardPipe::TrtEngine::Destroy() {
     extra_weights_.clear();
 
     input_mask_ = nullptr;
-    mask_sum_layer_ = nullptr;
-    mask_scale_layer_ = nullptr;
-    mask_quad_layer_ = nullptr;
+    mask_ = nullptr;
+    mask_scale_ = nullptr;
+    mask_quad_ = nullptr;
+    mask_sum_ = nullptr;
     shape_layer_ = nullptr;
     attn_mask_layer_ = nullptr;
 

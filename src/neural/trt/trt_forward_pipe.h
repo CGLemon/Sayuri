@@ -111,9 +111,9 @@ private:
                                           bool is_value_head = false);
         nvinfer1::ILayer* BuildMaskLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
                                          nvinfer1::ITensor* input);
-        nvinfer1::ILayer* BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
-                                            nvinfer1::ITensor* input,
-                                            const std::vector<float>& gammas);
+        nvinfer1::ITensor* BuildRMSNormLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
+                                             nvinfer1::ITensor* input,
+                                             const std::vector<float>& gammas);
         nvinfer1::ILayer*
         BuildRotaryMatrixLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
                                const std::vector<float>& frequencies);
@@ -126,6 +126,14 @@ private:
         nvinfer1::ILayer*
         BuildAttentionMaskLayer(trt::InferPtr<nvinfer1::INetworkDefinition>& network);
 
+        nvinfer1::ITensor* CastTensor(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
+                                      nvinfer1::ITensor* input,
+                                      nvinfer1::DataType type);
+        void MarkOutput(trt::InferPtr<nvinfer1::INetworkDefinition>& network,
+                        nvinfer1::ITensor* output,
+                        const char* name);
+        nvinfer1::DataType GetComputeType() const;
+
         cuda::CudaHandles handles_;
         std::shared_ptr<DNNWeights> weights_{nullptr};
         trt::InferPtr<nvinfer1::IRuntime> runtime_{nullptr};
@@ -135,14 +143,16 @@ private:
         int board_size_{0};
         int max_batch_{0};
 
+        // The scale layers read it because their FP32 weights must match the input type.
         nvinfer1::ITensor* input_mask_{nullptr};
-        nvinfer1::ILayer* mask_sum_layer_{nullptr};
-        nvinfer1::ILayer* mask_scale_layer_{nullptr};
-        nvinfer1::ILayer* mask_quad_layer_{nullptr};
+
+        nvinfer1::ITensor* mask_{nullptr};
+        nvinfer1::ITensor* mask_sum_{nullptr};
+        nvinfer1::ITensor* mask_scale_{nullptr};
+        nvinfer1::ITensor* mask_quad_{nullptr};
+
         nvinfer1::ICastLayer* shape_layer_{nullptr};
 
-        // The attention bias of the intersections out of the board. It is only
-        // built if there is any transformer block.
         nvinfer1::ILayer* attn_mask_layer_{nullptr};
 
         std::vector<void*> cuda_weights_op_;
