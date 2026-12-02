@@ -4,7 +4,7 @@ Document for the code conventions of the Sayuri repo.
 
 ### Formatting
 
-The repo's `.pre-commit-config.yaml` provides a `clang-format` hook; [CLAUDE.md](../CLAUDE.md) gives the command for C++ files under `src/`. The hook only matches `.cc`/`.cpp`/`.h`/`.hpp` and skips `.cu` files. The `.cu` files are not formatter-clean, so never run clang-format on a whole `.cu` file; format only the changed lines with clang-format 18, the hook's version, because other versions can format differently. `pip install clang-format==18.1.8` provides both `clang-format` and `git-clang-format`. `--force` is needed because `git clang-format` refuses files with unstaged changes:
+The repo's `.pre-commit-config.yaml` provides a `clang-format` hook; [CLAUDE.md](../../CLAUDE.md) gives the command for C++ files under `src/`. The hook only matches `.cc`/`.cpp`/`.h`/`.hpp` and skips `.cu` files. The `.cu` files are not formatter-clean, so never run clang-format on a whole `.cu` file; format only the changed lines with clang-format 18, the hook's version, because other versions can format differently. `pip install clang-format==18.1.8` provides both `clang-format` and `git-clang-format`. `--force` is needed because `git clang-format` refuses files with unstaged changes:
 
 ```bash
 git clang-format --force --binary <clang-format 18> -- <changed .cu files>
@@ -47,7 +47,10 @@ Every header opens with it:
 class Board { ... };           // behavior-bearing
 
 struct InputData {             // plain data container
-    InputData() { planes.fill(0.f); };
+    InputData() {
+        planes.fill(0.f);
+    };
+
     float komi{0.f};
     int board_size{-1};
     ...

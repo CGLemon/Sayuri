@@ -1,3 +1,8 @@
+<!--
+Maintainer note: keep this file, together with the docs/agents/WORKFLOW.md it imports, to the facts every
+session needs and under 200 lines. Task-specific guides go in docs/agents/ and are listed in Where to Look.
+-->
+
 # Sayuri Agent Guide
 
 This file applies to all agent tasks that modify code, configuration, documentation, or scripts in the Sayuri repo. Understand the request and the relevant subsystem first, then make the smallest necessary change; do not treat this project like a generic web or CRUD app, and do not expand the work into unrelated refactors.
@@ -6,20 +11,24 @@ This file applies to all agent tasks that modify code, configuration, documentat
 
 - Sayuri is a Go engine built primarily with C++17 and CMake. Its core runtime modes are `gtp`, `selfplay`, and `benchmark` (with an additional `test` mode for unitests).
 - The engine lives in `src/`, with subsystems such as `game`, `mcts`, `neural`, `pattern`, `selfplay`, `benchmark`, and `utils`.
-- The repo also includes Bash-based self-play/RL workflows and Python training tools, so tasks may span C++, Bash, Python, config files, and documentation.
-- The agent's first responsibility is to identify the modules and source documents that match the request, then make the minimum necessary change. Do not assume the architecture up front, and do not reorganize the repo opportunistically.
+- `src/main.cc` switches between the modes based on `mode`. `src/config.cc` registers every CLI option (the `--help` output) and resolves the runtime defaults such as threads and batch size.
+- The repo also includes Bash-based self-play/RL workflows and Python training tools, so tasks may span C++, Bash, Python, config files, and documentation. `bash/README.md` and `bash/CONFIG.md` are the primary workflow and configuration references, and `train/README.md` documents the Python tools.
+
+## Workflow
+
+Every task follows the steps, minimum validation, and final report in the guide imported below:
+
+@docs/agents/WORKFLOW.md
 
 ## Where to Look
 
-The detailed guides live in `docs/` and are not loaded automatically. Read the matching guide before starting the work it covers:
+These guides are not loaded automatically. Read the matching guide before starting the work it covers:
 
-| When | Read |
-| --- | --- |
-| Every task: steps, minimum validation, and the final report | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
-| Writing or editing code (C++, Python, Bash) | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) |
-| Adding or changing unitests | [docs/TESTING.md](docs/TESTING.md) |
-| Adding or changing a network structure (a block, layer, head, or weight-file entry) | [docs/NETWORK_VALIDATION.md](docs/NETWORK_VALIDATION.md) |
-| Locating a module, changing CMake options, or touching `build.bat` | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| Before you | Read | It covers |
+| --- | --- | --- |
+| Edit a `.cc`, `.h`, or `.cu` file under `src/`, or a Python or Bash script under `train/` or `bash/` | [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) | Naming, include, and comment conventions, `.cu` formatting, and Python and Bash style |
+| Add or edit a file under `src/tests/` | [docs/agents/TESTING.md](docs/agents/TESTING.md) | The `UNITEST` harness, the `EXPECT_*` assertions, and where test code belongs |
+| Add or change a network structure (a block, layer, head, or weight-file entry), or change how a backend computes one (a forward pipe, layer, kernel, or precision setting), e.g. in `train/torch/network/`, `src/neural/description.h`, `src/neural/loader.cc`, or a backend under `src/neural/blas/`, `src/neural/cuda/`, or `src/neural/trt/` | [docs/agents/NETWORK_VALIDATION.md](docs/agents/NETWORK_VALIDATION.md) | The Python-vs-C++ parity procedure, its negative control, and known pitfalls |
 
 ## Quick Commands
 
@@ -29,38 +38,42 @@ The detailed guides live in `docs/` and are not loaded automatically. Read the m
 git submodule update --init --recursive
 ```
 
-- Standard build flow:
+- Standard build flow, smoke check, and unitests. The build keeps whatever configuration `build/` already has, so build any other configuration (another backend or CMake option) in a temporary directory outside the repo instead, e.g. with `-B <tmp>/build-cuda -DBLAS_BACKEND=CUDA`:
 
 ```bash
 cmake -S . -B build
 cmake --build build -j
-```
-
-- `CMakeLists.txt` collects the sources at configure time (`file(GLOB)`, and `aux_source_directory` for the CUDA/TensorRT sources). After adding or removing a `.cc` or `.cu` file (including `src/tests/test_*.cc`), re-run `cmake -S . -B build` before building: otherwise a new file is silently left out of the binary, and a removed file breaks the build. A new source directory must be added to both `CMakeLists.txt` and `build.bat`.
-
-- Common smoke check:
-
-```bash
 ./build/sayuri --help
-```
-
-- Run the unitests:
-
-```bash
 ./build/sayuri --mode test
 ```
 
-- If the task requires actually running the engine, validate with a weights file. The engine reads GTP commands from stdin, so pipe them in, or it waits for input forever:
+- If the task requires actually running the engine, validate with a weights file. The engine reads GTP commands from stdin and exits only on `quit`, so pipe them in and end them with `quit`: when the input ends without it, the engine does not exit but keeps running at full CPU.
 
 ```bash
 printf 'genmove b\nquit\n' | ./build/sayuri -w <weights file> -t 1 -p 400 --use-optimistic-policy
 ```
 
-- When editing C++ files under `src/`, format them with the repo's `clang-format` pre-commit hook. The hook skips `.cu` files; [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) explains how to format those:
+- Smoke checks for the other two modes. `selfplay` needs an existing `--target-directory` (use a temporary one outside the repo), and it exits with code 0 even when it stops with an `ABORT: ...` message, so check its log for `Finish the self-play loop`:
+
+```bash
+./build/sayuri --mode benchmark -w <weights file> -t 1 -p 50
+./build/sayuri --mode selfplay -w <weights file> -t 1 -p 8 -s 9 --num-games 1 --target-directory <tmp>
+```
+
+- On a CPU backend (the default build), a large network makes the three runs above take minutes, and `benchmark` does so at any `-p`. Lower `-p` for the other two when the search result does not matter, or drop `-w` to run on a dummy network: that is fast and checks the CLI and the mode plumbing, but not the network.
+
+- When editing C++ files under `src/`, format them with the repo's `clang-format` pre-commit hook. The hook skips `.cu` files; [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) explains how to format those:
 
 ```bash
 pre-commit run clang-format --files <changed-files>
 ```
+
+## Gotchas
+
+- `CMakeLists.txt` collects the sources at configure time (`file(GLOB)`, and `aux_source_directory` for the CUDA/TensorRT sources). After adding or removing a `.cc` or `.cu` file (including `src/tests/test_*.cc`), re-run `cmake -S . -B build` before building: otherwise a new file is silently left out of the binary, and a removed file breaks the build. A new source directory must be added to both `CMakeLists.txt` and `build.bat`.
+- An unknown `BLAS_BACKEND` value silently falls back to the built-in backend; check the `Backend is ...` line of the configure output. `docs/COMPILE.md` documents the supported backends and the common CMake options; `CMakeLists.txt` also has the less common `USE_AVX`, `USE_FAST_PARSER`, and `SELF_CHECK`.
+- `-DSPECIFIC_BOARD_SIZE=<n>` (the max board size, up to 25; 0 disables it) also makes `n` the default `--board-size`, so such a build starts on an `n x n` board unless `-s` or GTP `boardsize` says otherwise.
+- `build.bat` is a Windows build script, independent of CMake. It compiles the `src/` directories it lists with `gcc` (Eigen) or `nvcc` (CUDA) only, and takes none of the CMake options (e.g. the board size is always 19). It still requests C++14 (`-std=c++14` / `/std:c++14`), but the sources need C++17 (e.g. `std::is_enum_v` in `src/utils/option.h`).
 
 ## Guardrails
 
@@ -69,20 +82,14 @@ pre-commit run clang-format --files <changed-files>
 Treat the following paths as high-risk or non-routine areas. Do not modify them unless the task explicitly requires it:
 
 - `third_party/`
-- `build/`
+- `build/` (build into it with the standard build flow, but do not edit or delete its contents by hand, and do not reconfigure it with other CMake options)
 - `img/` (images, most of them used by `README.md`, and a sample SGF)
 - Untracked local artifacts such as weights, snapshots, self-play data, and training outputs
 
 ### Change Rules
 
-- Keep the change scope as small as possible. Only modify the files and code blocks required to complete the task.
+- Keep the change scope as small as possible: only modify the files and code blocks required to complete the task, and do not perform unrelated refactors, bulk renames, or large file moves unless the task itself is a refactor.
 - Do not leave machine-specific absolute paths in tracked examples, shared configs, or documentation. If local testing needs absolute paths, keep them in untracked files or on the command line.
-- If you change CLI behavior, config options, runtime modes, training flow, or usage instructions, review and update the related docs and examples as needed, commonly including:
-  - `README.md`
-  - `docs/COMPILE.md`
-  - `bash/README.md`
-  - `bash/CONFIG.md`
-  - `bash/configs/`
-  - `train/README.md`
-- Do not perform unrelated refactors, bulk renames, or large file moves unless the task itself is a refactor.
-- If the work may touch data formats, weights, benchmark outputs, or historical snapshots, confirm that those files are truly in scope before editing them.
+- If you change CLI behavior, GTP commands, config options, runtime modes, training flow, or usage instructions, review and update the related docs and examples as needed, commonly including `README.md`, `docs/COMPILE.md`, `docs/ANALYZE.md` (the GTP analysis commands), `bash/README.md`, `bash/CONFIG.md`, `bash/configs/`, and `train/README.md`.
+- If a change makes `docs/agents/WORKFLOW.md` or a guide in Where to Look outdated, update it in the same change.
+- If the work may touch data formats or benchmark outputs, confirm that they are truly in scope before editing them.

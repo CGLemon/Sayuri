@@ -33,3 +33,11 @@ Build the engine, then run the tests with:
 ```bash
 ./build/sayuri --mode test
 ```
+
+What the harness does and does not do:
+
+- Name a new test file `src/tests/test_<topic>.cc`, like the existing ones, and include `"tests/unitest.h"` in it. Re-run the configure step after adding the file (see the Gotchas in [CLAUDE.md](../../CLAUDE.md)).
+- `--mode test` always runs every registered test; there is no filter to run a single test or section.
+- A failed `EXPECT_*` does not stop its test; the rest of the test body still runs. An exception that escapes a test is caught and counted as a failure of that test.
+- The progress lines (`[ RUN      ]`, `[       OK ]`, `[  FAILED  ]`) and the summary go to stdout. Each failed assertion is reported on stderr as `<file>:<line>  <message>`. The exit code is 0 when every assertion passed and 1 otherwise.
+- Tests inside `#ifdef USE_CUDA` (currently the `CudaAttention` tests in `src/tests/test_attention.cc`) are compiled only into a GPU build (`-DBLAS_BACKEND=CUDA`, `CUDNN`, or `TENSORRT`), so a default build passes without running them; the `Running <n> unitest(s)` line shows how many tests the binary holds. The Minimum Validation in [WORKFLOW.md](WORKFLOW.md) says when they must run.
