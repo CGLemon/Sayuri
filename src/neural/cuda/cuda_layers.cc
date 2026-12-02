@@ -770,7 +770,13 @@ void Convolution::LoadWeights(const std::vector<float>& weights,
                                                  height_,
                                                  width_));
 
-    ReportCUDNNErrors(cudnnSetConvolutionMathType(conv_desc_, CUDNN_DEFAULT_MATH));
+    auto math_type = CUDNN_DEFAULT_MATH;
+#if CUDNN_MAJOR >= 8
+    if (!fp16_) {
+        math_type = CUDNN_FMA_MATH;
+    }
+#endif
+    ReportCUDNNErrors(cudnnSetConvolutionMathType(conv_desc_, math_type));
 
 #if CUDNN_MAJOR >= 8
     cudnnConvolutionFwdAlgoPerf_t conv_perf;

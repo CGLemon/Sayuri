@@ -227,7 +227,7 @@ void ArgsParser::InitOptionsMap() const {
                        .Group("gpu")
                        .Setter(SetFalse)
                        .NoValue()
-                       .Helper("Disable FP16 neural network inference.");
+                       .Helper("Disable FP16 neural network inference, and TF32 with it.");
     kOptionsMap << RegisterOption({"--fixed-nn-boardsize"}, "fixed_nn_boardsize", 0)
                        .Group("gpu")
                        .Helper("Set the minimum neural network board size for GPU backends.");

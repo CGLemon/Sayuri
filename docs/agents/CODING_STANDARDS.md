@@ -188,20 +188,10 @@ bool Valid() const;
 void Reset(const int boardsize);
 ```
 
-**Case 16 — Comments are sparse and intent-focused: a short `//` line above a declaration, not heavyweight doc-comment blocks:**
+**Case 16 — Write a comment only when an AI agent reading the code alone could not understand it; otherwise write none:**
 
-```cpp
-// Reset the board size and clear the board.
-void Reset(const int boardsize);
-
-// The board contents.
-std::array<VertexType, kNumVertices> state_;
-```
-
-Two rules decide whether a comment is worth writing:
-
-1. If the code can be read directly, the comment is redundant. Do not restate what the code, or a function or test name, already says, such as the input values, what a loop does, or the property a test name states.
-2. Keep only the small piece of information the code cannot show, such as where the data comes from, why something is done, or a non-obvious constraint. One line is usually enough.
+1. If the code can be read directly, the comment is redundant. Do not restate what the code or a name (function, variable, macro, flag, or test) already says, and do not explain what a language, library, or domain term means.
+2. Otherwise, write only the missing piece, such as where the data comes from, the reason for a choice, or a non-obvious constraint. One short `//` line is usually enough.
 
 ```cpp
 // Bad: most of it can be read from the code and the test name.

@@ -179,12 +179,14 @@ bool TrtForwardPipe::TrtEngine::Build(bool dump_gpu_info,
         return false;
     }
 
-#ifndef TRT_STRONGLY_TYPED
     if (handles_.fp16) {
+#ifndef TRT_STRONGLY_TYPED
         config->setFlag(nvinfer1::BuilderFlag::kFP16);
         config->setFlag(nvinfer1::BuilderFlag::kPREFER_PRECISION_CONSTRAINTS);
-    }
 #endif
+    } else {
+        config->clearFlag(nvinfer1::BuilderFlag::kTF32);
+    }
 
     auto profile = builder->createOptimizationProfile();
     if (!profile) {
