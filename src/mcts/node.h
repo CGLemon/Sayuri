@@ -146,12 +146,12 @@ public:
     // Get the pointer of this node.
     Node* Get();
 
-    // Get the child pointer according to vertex. Return NULL if
+    // Get the child pointer according to vertex. Return nullptr if
     // there is no correspond child.
     Node* GetChild(const int vertex);
 
     // Get the child pointer and remove it according to vertex. Return
-    // NULL if there is no correspond child.
+    // nullptr if there is no correspond child.
     Node* PopChild(const int vertex);
 
     // Get the visit number of this node.

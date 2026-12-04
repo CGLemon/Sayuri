@@ -62,10 +62,10 @@ printf 'genmove b\nquit\n' | ./build/sayuri -w <weights file> -t 1 -p 400 --use-
 
 - On a CPU backend (the default build), a large network makes the three runs above take minutes, and `benchmark` does so at any `-p`. Lower `-p` for the other two when the search result does not matter, or drop `-w` to run on a dummy network: that is fast and checks the CLI and the mode plumbing, but not the network.
 
-- When editing C++ files under `src/`, format them with the repo's `clang-format` pre-commit hook. The hook skips `.cu` files; [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) explains how to format those:
+- When editing C++ files under `src/`, run the repo's pre-commit hooks on them: they format the files with `clang-format` and check the rules a tool can enforce. The `clang-format` hook skips `.cu` files; [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) explains how to format those:
 
 ```bash
-pre-commit run clang-format --files <changed-files>
+pre-commit run --files <changed-files>
 ```
 
 ## Gotchas

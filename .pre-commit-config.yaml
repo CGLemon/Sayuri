@@ -6,3 +6,11 @@ repos:
         name: clang-format
         files: ^(src|test)/.*\.(cc|cpp|h|hpp)$
         exclude: ^(third_party|build|target)/
+  - repo: local
+    hooks:
+      - id: no-null-macro
+        name: use nullptr instead of NULL
+        language: pygrep
+        # [^/]* skips NULL in // comments, which describe a null pointer in prose.
+        entry: '^[^/]*\bNULL\b'
+        files: ^(src|test)/.*\.(cc|cpp|h|hpp|cu)$
