@@ -6,7 +6,8 @@
 2. Write a short implementation plan before making changes, stating what will be edited, why, and what will remain untouched.
 3. Implement with the minimum-change principle. Do not turn a focused request into a cross-subsystem rewrite.
 4. Validate as close to the changed surface as possible, with at least the Minimum Validation below.
-5. In the final report, list the files changed, the validation performed, anything not validated, and any remaining risks.
+5. When the task changed code under `src/`, `train/`, or `bash/`, review it with the `two-axis-review` skill, passing `HEAD` as the fixed point and the plan file the task follows as the spec; when it follows no plan, pass that there is no spec. Fix the findings that hold and repeat step 4 for what the fixes touched.
+6. In the final report, list the files changed, the validation performed, anything not validated, the review findings left unfixed and why, and any remaining risks.
 
 ### Minimum Validation
 

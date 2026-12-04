@@ -11,6 +11,7 @@ repos:
       - id: no-null-macro
         name: use nullptr instead of NULL
         language: pygrep
-        # [^/]* skips NULL in // comments, which describe a null pointer in prose.
-        entry: '^[^/]*\bNULL\b'
+        # Matches NULL in code only: comments and string literals mention it in
+        # prose. A line that starts with "* " is taken as a block comment line.
+        entry: '^(?!\s*\*\s)(?:[^/"]|/(?![/*])|/\*.*?\*/|"(?:[^"\\]|\\.)*")*\bNULL\b'
         files: ^(src|test)/.*\.(cc|cpp|h|hpp|cu)$
