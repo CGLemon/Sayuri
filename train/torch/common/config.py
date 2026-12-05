@@ -56,6 +56,22 @@ class Config:
         self.renorm_max_d = train.get("RenormMaxD", 0)
         self.policy_surprise_factor = train.get("PolicySurpriseFactor", 0.0)
 
+        # Only for the Muon and Aurora optimizers.
+        self.muon_adam_lr_factor = train.get("MuonAdamLrFactor", 0.25)
+        self.head_lr_factor = train.get("HeadLrFactor", 0.5)
+        self.value_lr_factor = train.get("ValueLrFactor", 0.5)
+        self.noreg_lr_factor = train.get("NoregLrFactor", 1.0)
+        self.value_noreg_lr_factor = train.get("ValueNoregLrFactor", 1.0)
+        self.input_wd_factor = train.get("InputWdFactor", 1.0)
+        self.normal_wd_factor = train.get("NormalWdFactor", 1.0)
+        self.normal_attn_wd_factor = train.get("NormalAttnWdFactor", 1.0)
+        self.wd_floor_fraction = train.get("WdFloorFraction", 0.5)
+        self.use_batched_muon_ns = train.get("UseBatchedMuonNs", True)
+        self.use_foreach_aux_adam = train.get("UseForeachAuxAdam", True)
+        self.muon_ns_batch_size = train.get("MuonNsBatchSize", 32)
+        self.muon_split_heads = train.get("MuonSplitHeads", True)
+        self.gnorm_clip_scale = train.get("GnormClipScale", 1.0)
+
         assert self.train_dir != None, ""
         assert self.store_path != None, ""
 

@@ -38,7 +38,7 @@ The selfplay-setting.json file defines the key parameters for the neural network
 
     "Train": {
         "UseGPU": null,              # Set to null for automatic GPU selection.
-        "Optimizer": "SGD",
+        "Optimizer": "SGD",          # Should be one of [SGD, Adam, AdamW, Muon, Aurora].
         "StepsPerEpoch": 4000,       # Save weights every this many steps.
         "ValidationSteps": 100,
         "VerboseSteps": 1000,

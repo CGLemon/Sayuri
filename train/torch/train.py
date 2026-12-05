@@ -8,6 +8,13 @@ from network import Network
 
 from torch.nn import DataParallel
 from common.status_dict import StatusDict
+from optim.muon import MuonWithAuxAdam
+from optim.param_groups import (
+    build_param_groups,
+    get_group_lr,
+    get_group_weight_decay,
+    get_weight_decay_floor_norms,
+)
 from dataset.lazy_loader import LazyLoader, LoaderFlag
 from dataset.stream import (
     gather_filenames,
@@ -73,6 +80,11 @@ class TrainingPipe():
         # Optimizer's parameters.
         self.weight_decay = cfg.weight_decay
         self.lr_schedule = cfg.lr_schedule
+        self.curr_lr = None
+        if self.opt_name in ("Muon", "Aurora"):
+            self.gnorm_cap = 11000.0 * math.sqrt(self.batchsize / 256.0) * cfg.gnorm_clip_scale
+        else:
+            self.gnorm_cap = 10000.0
 
         # The training device.
         self.use_gpu = cfg.use_gpu
@@ -137,6 +149,19 @@ class TrainingPipe():
                 nesterov=True,
                 weight_decay=self.weight_decay,
             )
+        elif self.opt_name in ("Muon", "Aurora"):
+            param_groups, split_specs = build_param_groups(self.module, self.cfg.muon_split_heads)
+            self.opt = MuonWithAuxAdam(
+                param_groups,
+                use_aurora=self.opt_name == "Aurora",
+                use_batched_muon_ns=self.cfg.use_batched_muon_ns,
+                use_foreach_aux_adam=self.cfg.use_foreach_aux_adam,
+                muon_ns_batch_size=self.cfg.muon_ns_batch_size,
+                split_specs=split_specs,
+            )
+            if self.cfg.wd_floor_fraction is not None:
+                self.opt.set_weight_decay_floor_norms(
+                    get_weight_decay_floor_norms(self.module, self.cfg.wd_floor_fraction))
         else:
             raise Exception("Invalid optimizer name.")
 
@@ -177,6 +202,16 @@ class TrainingPipe():
             curr_lr = curr_lr * ((num_steps+1)/self.warmup_steps)
         return curr_lr
 
+    def _update_lr_and_wd(self):
+        self.curr_lr = self._get_lr_schedule(self.current_steps)
+        for param in self.opt.param_groups:
+            if self.opt_name in ("Muon", "Aurora"):
+                param["lr"] = get_group_lr(param["group_name"], self.curr_lr, self.cfg)
+                param["weight_decay"] = get_group_weight_decay(param["group_name"], self.cfg)
+            else:
+                param["lr"] = self.curr_lr
+                param["weight_decay"] = self.weight_decay
+
     def _load_current_status(self):
         sort_fn = os.path.getmtime
         files = gather_filenames(self.checkpoint_path, 1, sort_key_fn=sort_fn)
@@ -194,11 +229,7 @@ class TrainingPipe():
         self.module.update_parameters(self.current_steps)
 
         self.swa_count = self._status_dict.fancy_get(StatusDict.SWA_COUNT_KEY)
-        curr_lr = self._get_lr_schedule(self.current_steps)
-
-        for param in self.opt.param_groups:
-            param["lr"] = curr_lr
-            param["weight_decay"] = self.weight_decay
+        self._update_lr_and_wd()
         self.max_steps = self.max_steps_per_running + self.current_steps
         stdout_write("Current steps is {}. Will stop the training at {}.\n".format(self.current_steps, self.max_steps))
 
@@ -334,7 +365,7 @@ class TrainingPipe():
                     self.current_steps,
                     self.current_samples,
                     speed,
-                    self.opt.param_groups[0]["lr"],
+                    self.curr_lr,
                     self.batchsize)
         steps = running_loss_dict["steps"]
         info += " all loss: {:.4f},".format(running_loss_dict["loss"]/steps)
@@ -445,7 +476,6 @@ class TrainingPipe():
 
                 if self.use_fp16:
                     self.scaler.scale(loss).backward()
-                    self.scaler.unscale_(self.opt)
                 else:
                     loss.backward()
                 macro_steps += 1
@@ -462,7 +492,9 @@ class TrainingPipe():
 
                 if macro_steps % self.macrofactor == 0:
                     # clip grad
-                    gnorm = torch.nn.utils.clip_grad_norm_(self.net.parameters(), 10000.0)
+                    if self.use_fp16:
+                        self.scaler.unscale_(self.opt)
+                    gnorm = torch.nn.utils.clip_grad_norm_(self.net.parameters(), self.gnorm_cap)
 
                     # update network parameters
                     if self.use_fp16:
@@ -492,8 +524,7 @@ class TrainingPipe():
                         self.swa_net.accumulate_swa(self.module, self.swa_count)
 
                     # update learning rate
-                    for param in self.opt.param_groups:
-                        param["lr"] = self._get_lr_schedule(self.current_steps)
+                    self._update_lr_and_wd()
 
                 # stop the training if achieving max steps
                 if self.current_steps >= self.max_steps:
