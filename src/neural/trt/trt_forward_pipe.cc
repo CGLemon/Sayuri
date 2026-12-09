@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <mutex>
 #include <numeric>
 #include <stdexcept>
@@ -1294,18 +1295,32 @@ nvinfer1::ILayer* TrtForwardPipe::TrtEngine::BuildAttentionMaskLayer(
     }
     TRT_ASSERT(input_mask_ != nullptr);
 
-    // The same out-of-board value as the max pooling of the global pooling layer.
-    auto bias_shift = std::make_unique<float[]>(1);
-    auto bias_scale = std::make_unique<float[]>(1);
-    bias_shift[0] = -5000.0f;
-    bias_scale[0] = 5000.0f;
-    auto bias_layer = network->addScale(*input_mask_,
-                                        nvinfer1::ScaleMode::kUNIFORM,
-                                        {nvinfer1::DataType::kFLOAT, bias_shift.get(), 1},
-                                        {nvinfer1::DataType::kFLOAT, bias_scale.get(), 1},
-                                        {nvinfer1::DataType::kFLOAT, nullptr, 0});
-    extra_weights_.push_back(std::move(bias_shift));
-    extra_weights_.push_back(std::move(bias_scale));
+    auto on_board_threshold = std::make_unique<float[]>(1);
+    auto on_board_bias = std::make_unique<float[]>(1);
+    auto off_board_bias = std::make_unique<float[]>(1);
+    on_board_threshold[0] = 0.5f;
+    on_board_bias[0] = 0.0f;
+    // -inf as in the training network and the CUDA backend, so no logit can leak weight to the
+    // off-board keys.
+    off_board_bias[0] = -std::numeric_limits<float>::infinity();
+
+    const auto scalar_dims = nvinfer1::Dims4(1, 1, 1, 1);
+    auto on_board_threshold_layer = network->addConstant(
+        scalar_dims, {nvinfer1::DataType::kFLOAT, on_board_threshold.get(), 1});
+    auto on_board_bias_layer =
+        network->addConstant(scalar_dims, {nvinfer1::DataType::kFLOAT, on_board_bias.get(), 1});
+    auto off_board_bias_layer =
+        network->addConstant(scalar_dims, {nvinfer1::DataType::kFLOAT, off_board_bias.get(), 1});
+    extra_weights_.push_back(std::move(on_board_threshold));
+    extra_weights_.push_back(std::move(on_board_bias));
+    extra_weights_.push_back(std::move(off_board_bias));
+
+    auto is_on_board_layer = network->addElementWise(*input_mask_,
+                                                     *on_board_threshold_layer->getOutput(0),
+                                                     nvinfer1::ElementWiseOperation::kGREATER);
+    auto bias_layer = network->addSelect(*is_on_board_layer->getOutput(0),
+                                         *on_board_bias_layer->getOutput(0),
+                                         *off_board_bias_layer->getOutput(0));
 
     auto keys_layer =
         network->addShuffle(*CastTensor(network, bias_layer->getOutput(0), GetComputeType()));
