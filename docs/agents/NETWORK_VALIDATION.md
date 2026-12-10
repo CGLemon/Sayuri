@@ -2,7 +2,7 @@
 
 Use this flow whenever a task adds or changes a network structure (a block, layer, head, or weight-file entry) that must run in both the Python trainer and the C++ engine. The goal is to prove both sides produce the same outputs from the same weights. Do not assume which structure is under test; apply every step to whatever the task introduces.
 
-Also use it when a task changes how a backend computes an existing structure (a forward pipe, layer, kernel, or precision setting) without changing the structure itself. The structures that run through the changed code are then the ones under test, the Python side stays the reference, and step 4 must run on every backend the change touches.
+Also use it when a task changes how a backend computes an existing structure (a forward pipe, layer, kernel, or precision setting) without changing the structure itself. The structures that run through the changed code are then the ones under test, the Python side stays the reference, and step 4 must run on every backend the change touches. Step 5 mutates only the weights, so it cannot reach a constant inside a backend, and random weights can stay away from where two implementations differ: also craft weights that drive the computation to where the old and the new code differ, and show that the old build fails where the new one passes.
 
 ### Steps
 
@@ -40,7 +40,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
      }
      ```
 
-   - Generate random weights and compare. The generator perturbs every parameter, including constant-initialized ones (norm gammas = 1, biases = 0), because default values hide loading bugs. The comparison runs pysayuri `raw_nn` on the `.pt` and C++ `sayuri-raw_nn 0` with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, over 19x19, 13x13, and 9x9 positions, and checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`; the outputs carry at least 6 decimals, except the score, which C++ prints with 6 significant digits, so the score is compared as a relative difference). The smaller boards exercise the Python padding/mask path against the exact-size C++ path.
+   - Generate random weights and compare. The comparison runs pysayuri `raw_nn` on the `.pt` and C++ `sayuri-raw_nn 0` with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, over 19x19, 13x13, and 9x9 positions, and checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`).
 
      ```bash
      cd train/torch
@@ -50,11 +50,18 @@ Also use it when a task changes how a backend computes an existing structure (a 
      ```
 
    - `SATURATED` means the outputs are pinned near 0/1 and would match even if the structure were wrong. Regenerate with a smaller `--noise` or `--weight-scale`.
-   - A GPU backend (`CUDA`, `CUDNN`, or `TENSORRT`, built out of tree the same way, e.g. `-DBLAS_BACKEND=CUDA`) must pass at the default `--tol` too: `--no-fp16` in the default arguments turns off TF32 as well, so the engine computes in full FP32. Also compare with `--engine-args`, which replaces the default arguments instead of appending to them:
-     - Masked path: `--fixed-nn-boardsize 19` fixes the GPU graph at 19x19, so a smaller board, e.g. board size 9, runs inside the graph with a mask. Without it, the graph follows the board size and never uses the mask. `compare_raw_nn.py` sets the board size with the GTP `boardsize` command, so with `--engine-args "--no-winograd --no-fp16 -t 1 --fixed-nn-boardsize 19"` its 13x13 and 9x9 positions check the masked path at the default `--tol`; its 19x19 positions do not use the mask.
-     - FP16: `--engine-args "--no-winograd -t 1"` with a looser `--tol`, such as `1e-2`. `CUDNN` can need more (`5e-2` for one test network, which reached about `2e-2`), and its result changes from run to run, because cuDNN picks each convolution algorithm by timing. When a run needs more than `1e-2`, report the value used and repeat a step 5 flip mutation on that engine at the same `--tol`, to show that the looser comparison still fails on a wrong structure.
-     - `TENSORRT` also needs `--no-cache-tensorrt-plan` in `--engine-args`. Otherwise the engine writes its plan cache (`trt-*` files) into the current directory, `train/torch`, and reuses it while the weights file and the settings are unchanged, even after `src/neural/trt/trt_forward_pipe.cc` has been changed and rebuilt, so the comparison would run the old network.
-5. **Negative control.** Prove the comparison is sensitive to the new structure: mutate only the `.txt` and expect `FAIL` rows against the original `.pt`. Check the rows, not only the final `SOME FAILED`, because a `SATURATED` position also prints `SOME FAILED`. Use at least one small scale on a parameter of the new structure, and one flip on a tensor of the new structure whose element order matters (e.g. along its last dimension). If a mutation still passes, that parameter does not reach the output; find out why before trusting step 4. Run the mutations on a CPU engine at the default `--tol`, as below: a small scale such as `1.01` can change the outputs by less than `1e-2`, so a looser `--tol` (e.g. the FP16 one) passes it and only detects larger mutations such as a flip.
+   - A GPU backend (`CUDA`, `CUDNN`, or `TENSORRT`) is built out of tree the same way, e.g. `-DBLAS_BACKEND=CUDA`. Compare it with the default arguments and with the settings below, passed with `--engine-args`, which replaces the default arguments instead of appending to them.
+   - The `--tol` of each backend and setting, on each board-size path below. An FP16 run drops `--no-fp16` from the default arguments (`--engine-args "--no-winograd -t 1"`):
+     - `BUILT_IN` and `EIGEN`: the default `1e-4`.
+     - `CUDA`, `CUDNN`, and `TENSORRT` with `--no-fp16`: the default `1e-4`.
+     - `CUDA` in FP16: `5e-2`, or `1e-1` with Winograd (`--engine-args "-t 1"`).
+     - `TENSORRT` in FP16: `5e-2`.
+     - `CUDNN` in FP16: `2.5e-1`, because its convolutions accumulate in FP16.
+   - An FP16 run only catches differences above its `--tol`, so the `--no-fp16` runs prove the structure. In FP16, `CUDNN` and `TENSORRT` pick their kernels by timing, so their results can change from run to run; one run is enough.
+   - Board-size path: `compare_raw_nn.py` starts an engine per position and sets its board size with the GTP `boardsize` command. `CUDA` and `CUDNN` rebuild their graph at each board size, so the 13x13 and 9x9 positions run without the mask unless `--fixed-nn-boardsize 19` fixes the graph at 19x19. `TENSORRT` never shrinks its engine, which starts at the default board size 19, so they run with the mask unless `-s 9` starts it at 9x9 and lets it grow to each position's size. Check both paths; the 19x19 positions never use the mask.
+   - A run above its listed `--tol` fails, even when a looser `--tol` would pass.
+   - Every `TENSORRT` run, the default one included, needs `--no-cache-tensorrt-plan` in `--engine-args`. Otherwise it writes `trt-*` plan files into `train/torch` and keeps reusing them after a rebuild, so the comparison would run the old network.
+5. **Negative control.** Prove the comparison is sensitive to the new structure: mutate only the `.txt` and expect `FAIL` rows against the original `.pt`. Check the rows, not only the final `SOME FAILED`, because a `SATURATED` position also prints `SOME FAILED`. Use at least one small scale on a parameter of the new structure, and one flip on a tensor of the new structure whose element order matters (e.g. along its last dimension). If a mutation still passes, that parameter does not reach the output; find out why before trusting step 4. Run the mutations on a CPU engine at the default `--tol`, as below; a looser one can pass them.
 
    ```bash
    cd train/torch
@@ -68,8 +75,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
 
 ### Known Pitfalls
 
-- pysayuri forces the network board size to 19, whatever the json says.
 - pysayuri `raw_nn` prints to stderr; C++ `sayuri-raw_nn` prints the GTP response to stdout.
 - `Config` asserts `Train.TrainDirectory` and `Train.StorePath`; `gen_random_weights.py` fills them when missing.
-- Large noise saturates the outputs; the defaults (`--noise 0.1 --weight-scale 0.5`) are a starting point, not a guarantee.
+- `gen_random_weights.py` adds `--noise` after scaling the weight matrices by `--weight-scale`, so a wider network needs a lower `--noise` to avoid saturation; too little noise flattens the outputs and hides differences.
 - `mutate_weights.py` only reaches `named_parameters()`; buffers such as the BN running statistics are not listed and cannot be mutated with it.
