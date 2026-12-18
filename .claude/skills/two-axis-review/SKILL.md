@@ -25,9 +25,10 @@ Before going further, confirm the fixed point resolves (`git rev-parse <fixed-po
 If the arguments say there is no spec, do not look for one: the **Spec** sub-agent will skip and report "no spec available". Otherwise look for the originating spec, in this order:
 
 1. A path the user passed as an argument.
-2. A plan file at the repo root, such as `plan.md`, when it describes the change under review.
-3. A spec file under `docs/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+2. The feature directory in `ai_context/` matching the branch name or feature: its `plan-phase-<N>.md` for the phase under review, plus `design.md` and `task.md`.
+3. A plan file at the repo root, such as `plan.md`, when it describes the change under review.
+4. A spec file under `docs/` matching the branch name or feature.
+5. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
 
 The spec file is not part of the change: if it is among the untracked files of step 1, drop it from that list.
 
@@ -72,7 +73,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 **Spec sub-agent prompt** should include:
 
 - The diff command, the commit list, and the untracked files of the change, which the sub-agent must read in full.
-- The path or fetched contents of the spec. When the spec is split into stages or phases and the change covers only some of them, name those (ask the user if it is unclear) and add: "This review covers those parts only. Requirements assigned to other parts are not missing."
+- The path or fetched contents of the spec. When the spec is split into stages or phases and the change covers only some of them, name those (a `plan-phase-<N>.md` names its own phase; ask the user if it is unclear) and add: "This review covers those parts only. Requirements assigned to other parts are not missing."
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
