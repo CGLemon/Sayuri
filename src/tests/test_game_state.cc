@@ -28,10 +28,6 @@ GameState MakeState(const std::vector<std::string>& rows, const std::string& rul
     return state;
 }
 
-// From the page seki-with-eyes-question-7 of Sensei's Library: black plays 2 stones and
-// white 3, A3 and A1 are white eyes in seki.
-const auto kSmallSeki = std::vector<std::string>{".O.", "OXX", ".O."};
-
 std::uint64_t HashWithKomi(const float komi) {
     return MakeStateWithKomi(komi).GetHash();
 }
@@ -54,34 +50,33 @@ UNITEST(GameState, KomiBeyondZobristTableKeepsItsValue) {
 }
 
 UNITEST(GameState, FinalScoreHasTheTaxesOfTheRuleSet) {
-    EXPECT_NEAR(MakeState(kSmallSeki, "chinese").GetFinalScore(kBlack), -3.f, 1e-4f);
-    EXPECT_NEAR(MakeState(kSmallSeki, "chinese").GetFinalScore(kWhite), 3.f, 1e-4f);
-    EXPECT_NEAR(MakeState(kSmallSeki, "scoring=area,tax=seki").GetFinalScore(kBlack), -1.f, 1e-4f);
+    EXPECT_NEAR(MakeState(kSmallSekiRows, "chinese").GetFinalScore(kBlack), -3.f, 1e-4f);
+    EXPECT_NEAR(MakeState(kSmallSekiRows, "chinese").GetFinalScore(kWhite), 3.f, 1e-4f);
+    EXPECT_NEAR(
+        MakeState(kSmallSekiRows, "scoring=area,tax=seki").GetFinalScore(kBlack), -1.f, 1e-4f);
     // White has played one stone more than black.
-    EXPECT_NEAR(MakeState(kSmallSeki, "scoring=territory").GetFinalScore(kBlack), -2.f, 1e-4f);
-    EXPECT_NEAR(MakeState(kSmallSeki, "japanese").GetFinalScore(kBlack), 0.f, 1e-4f);
+    EXPECT_NEAR(MakeState(kSmallSekiRows, "scoring=territory").GetFinalScore(kBlack), -2.f, 1e-4f);
+    EXPECT_NEAR(MakeState(kSmallSekiRows, "japanese").GetFinalScore(kBlack), 0.f, 1e-4f);
 }
 
 UNITEST(GameState, ScoringMapHasTheTaxesButOwnershipDoesNot) {
-    const auto state = MakeState(kSmallSeki, "japanese");
+    const auto state = MakeState(kSmallSekiRows, "japanese");
     const auto a3 = IndexOf(state.board_, "A3");
     const auto scoring_map = state.GetScoringMap();
     const auto ownership = state.GetOwnership();
-    const auto chinese_map = MakeState(kSmallSeki, "chinese").GetScoringMap();
+    const auto chinese_map = MakeState(kSmallSekiRows, "chinese").GetScoringMap();
 
     EXPECT_NEAR(scoring_map[a3], 0.f, 1e-4f);
     EXPECT_EQ(ownership[a3], static_cast<int>(kWhite));
     EXPECT_NEAR(chinese_map[a3], -1.f, 1e-4f);
 }
 
-UNITEST(GameState, FinalScoreJudgesRegionsOnTheTerritoryHelper) {
-    // C3 is dame, and black fills it in the cleanup.
-    auto state = MakeState({".XO..", ".XO..", ".X.O.", ".XXO.", ".XXO."}, "japanese");
-    const auto end = MakeBoard({".XO..", ".XO..", ".XXO.", ".XXO.", ".XXO."});
+UNITEST(GameState, FinalScoreJudgesRegionsOnTheCleanupEnd) {
+    auto state = MakeState(kDameBeforeCleanupRows, "japanese");
 
     // Black has played 2 stones more than white.
     EXPECT_NEAR(state.GetFinalScore(kBlack), 0.f, 1e-4f);
-    state.SetTerritoryHelper(ComputeRegionMap(end));
+    state.SetCleanupEnd(ComputeRegionMap(MakeBoard(kCleanupEndRows)));
     const auto scoring_map = state.GetScoringMap();
 
     EXPECT_NEAR(state.GetFinalScore(kBlack), -2.f, 1e-4f);
@@ -89,8 +84,8 @@ UNITEST(GameState, FinalScoreJudgesRegionsOnTheTerritoryHelper) {
 }
 
 UNITEST(GameState, HashDependsOnTheRuleSet) {
-    auto chinese = MakeState(kSmallSeki, "chinese");
-    auto japanese = MakeState(kSmallSeki, "japanese");
+    auto chinese = MakeState(kSmallSekiRows, "chinese");
+    auto japanese = MakeState(kSmallSekiRows, "japanese");
 
     EXPECT_NE(chinese.GetHash(), japanese.GetHash());
     japanese.SetRuleSet(RuleSet{});

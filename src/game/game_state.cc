@@ -30,7 +30,7 @@ void GameState::Reset(const int boardsize, const float komi, const RuleSet& rule
     handicap_ = 0;
     move_number_ = 0;
     last_comment_.clear();
-    territory_helper_ = RegionMap{};
+    cleanup_end_ = RegionMap{};
 }
 
 void GameState::SetBoardSize(const int boardsize) {
@@ -353,8 +353,8 @@ void GameState::SetRuleSet(const RuleSet& rule_set) {
     rule_set_ = rule_set;
 }
 
-void GameState::SetTerritoryHelper(const RegionMap& cleanup_end) {
-    territory_helper_ = cleanup_end;
+void GameState::SetCleanupEnd(const RegionMap& cleanup_end) {
+    cleanup_end_ = cleanup_end;
 }
 
 bool GameState::IsGameOver() const {
@@ -655,7 +655,7 @@ std::vector<float> GameState::GetScoringMap() const {
 }
 
 const RegionMap* GameState::GetCleanupEnd() const {
-    return territory_helper_.owner.empty() ? nullptr : &territory_helper_;
+    return cleanup_end_.owner.empty() ? nullptr : &cleanup_end_;
 }
 
 int GameState::GetVertex(const int x, const int y) const {

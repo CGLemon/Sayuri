@@ -6,6 +6,16 @@
 #include "game/board.h"
 #include "game/types.h"
 
+// From the page seki-with-eyes-question-7 of Sensei's Library. A3 and A1 are white eyes
+// in seki, C3 and C1 are dame.
+inline const auto kSmallSekiRows = std::vector<std::string>{".O.", "OXX", ".O."};
+
+// C3 is dame on the board at the passes, and black fills it in the cleanup.
+inline const auto kDameBeforeCleanupRows =
+    std::vector<std::string>{".XO..", ".XO..", ".X.O.", ".XXO.", ".XXO."};
+inline const auto kCleanupEndRows =
+    std::vector<std::string>{".XO..", ".XO..", ".XXO.", ".XXO.", ".XXO."};
+
 // Calls fn(x, y, color) for each stone of 'rows', the rows from the top of the board:
 // 'X' black, 'O' white, '.' empty.
 template <typename Fn> void ForEachStone(const std::vector<std::string>& rows, Fn fn) {

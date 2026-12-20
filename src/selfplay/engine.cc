@@ -16,7 +16,7 @@
 
 namespace {
 
-// Each query has the probability 'prob', and they add up to 1.
+// The 'prob' of the queries add up to 1.
 template <typename Query> const Query& PickQuery(const std::vector<Query>& queries) {
     constexpr std::uint32_t kRange = 1000000;
     const auto rand = Random<>::Get().RandFix(kRange);

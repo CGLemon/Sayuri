@@ -1149,7 +1149,7 @@ void Search::UpdateTerritoryHelper() {
     }
     auto end_state = root_state_;
     root_state_ = temp_state;
-    root_state_.SetTerritoryHelper(ComputeRegionMap(end_state.board_));
+    root_state_.SetCleanupEnd(ComputeRegionMap(end_state.board_));
 }
 
 Parameters* Search::GetParams(bool no_exploring_param) {

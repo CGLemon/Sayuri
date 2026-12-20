@@ -39,16 +39,11 @@ public:
     bool operator==(const RuleSet& other) const;
 
 private:
-    // Bit i of 'taxes' is the i-th tax of GetTaxes(). Throws when the combination is
-    // illegal.
-    RuleSet(const ScoringRuleType scoring, const unsigned taxes);
+    // Throws when the combination is illegal.
+    RuleSet(const ScoringRuleType scoring, const std::array<bool, 3>& taxes);
 
-    // seki, group and boundary
-    std::array<bool, 3> GetTaxes() const;
     void Validate() const;
 
     ScoringRuleType scoring_{kArea};
-    bool tax_seki_{false};
-    bool tax_group_{false};
-    bool tax_boundary_{false};
+    std::array<bool, 3> taxes_{}; // seki, group and boundary
 };

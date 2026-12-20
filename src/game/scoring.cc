@@ -176,6 +176,7 @@ ComputeScore(const Board& board, const RuleSet& rule_set, const RegionMap* clean
             continue;
         }
         const auto own_stone = GetStateAt(scoring_board, idx) == color;
+        // The cleanup end may give the point to the other side, e.g. by a living invasion.
         const auto independent = judged.region[idx] != kNoRegion && judged.owner[idx] == color;
         auto value = 1.f;
 

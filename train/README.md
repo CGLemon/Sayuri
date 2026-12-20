@@ -24,7 +24,7 @@ Each file holds the arrays below. N is the number of records and A is the number
 | `globals` | float32 | `[N, 10]` | Board size, komi with the penalty (not flipped for the side to move), scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group` and `tax_boundary` (1 if the rule has the tax), the button is not taken yet and `capture`. The last two are 0 for now. |
 | `policy` | float32 | `[N, 2, A+1]` | The policy of this move and of the next move, pass last. |
 | `ownership` | int8 | `[N, A]` | The final ownership from the side to move: 1, 0 or -1. |
-| `scoring` | int8 | `[N, A]` | The final scoring map from the side to move, times 120 and rounded at random. Unlike `ownership`, it has the taxes of the rule: the points a tax takes are 0, and the group tax spreads its 2 points over the territory of each living group. |
+| `scoring` | int8 | `[N, A]` | The final scoring map from the side to move, times 120 and rounded at random. Unlike `ownership`, it has the taxes of the rule: the points a tax takes are 0, and the group tax spreads its 2 points over the territory of each independent region (living stones with the territory they enclose). |
 | `targets` | float32 | `[N, 13]` | Result, average Q value, short, middle and long term Q values, final score, average score lead, short, middle and long term scores, Q stddev, score stddev and the policy KLD. |
 
 ## Training Logs

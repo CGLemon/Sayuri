@@ -49,7 +49,7 @@ public:
     void SetRuleSet(const RuleSet& rule_set);
 
     // Set the region map of the end board after the cleanup of territory scoring.
-    void SetTerritoryHelper(const RegionMap& cleanup_end);
+    void SetCleanupEnd(const RegionMap& cleanup_end);
 
     // Transfer GTP vertex string to vertex numeric.
     int TextToVertex(std::string text) const;
@@ -88,11 +88,9 @@ public:
     // should play the stones via this function.
     bool PlayHandicapStones(std::vector<int> movelist_vertex, bool kata_like_handicap_style);
 
-    // Compute final score based on current rule set.
     float GetFinalScore(const int color) const;
 
-    // The scoring map of the current rule set, from black's view. Unlike the ownership,
-    // it has the taxes.
+    // From black's view. Unlike the ownership, it has the taxes.
     std::vector<float> GetScoringMap() const;
 
     // The safe area means both players do not need to play move in
@@ -212,9 +210,7 @@ private:
 
     std::vector<std::string> comments_;
 
-    // The territory helper helps us to remove the dead stones for scoring.
-    // final position.
-    RegionMap territory_helper_;
+    RegionMap cleanup_end_;
 
     RuleSet rule_set_;
 

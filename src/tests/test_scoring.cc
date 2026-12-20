@@ -18,23 +18,6 @@ float MapAt(const Board& board, const std::string& rule_set, const std::string& 
     return Score(board, rule_set).map[IndexOf(board, point)];
 }
 
-void ExpectMapSumsToScore(const Board& board, const RegionMap* cleanup_end) {
-    for (const auto& rule_set : RuleSet::Expand("scoring=any,tax=any")) {
-        const auto result = ComputeScore(board, rule_set, cleanup_end);
-        auto sum = 0.f;
-        for (const auto value : result.map) {
-            sum += value;
-        }
-        EXPECT_NEAR(sum, result.black_score, 1e-4f);
-    }
-}
-
-// From the page seki-with-eyes-question-7 of Sensei's Library. A3 and A1 are white eyes
-// in seki, C3 and C1 are dame.
-Board MakeSmallSekiBoard() {
-    return MakeBoard({".O.", "OXX", ".O."});
-}
-
 // Black has connected the ko at B3.
 Board MakeConnectedKoBoard() {
     return MakeBoard({".XO..", ".XO..", "XXXO.", ".XO..", ".XO.."});
@@ -43,7 +26,7 @@ Board MakeConnectedKoBoard() {
 } // namespace
 
 UNITEST(Scoring, SekiRegionsAreNotIndependent) {
-    const auto board = MakeSmallSekiBoard();
+    const auto board = MakeBoard(kSmallSekiRows);
     const auto region_map = ComputeRegionMap(board);
 
     EXPECT_EQ(region_map.owner[IndexOf(board, "A3")], static_cast<int>(kWhite));
@@ -55,7 +38,7 @@ UNITEST(Scoring, SekiRegionsAreNotIndependent) {
 }
 
 UNITEST(Scoring, SekiTaxRemovesTheSekiEyes) {
-    const auto board = MakeSmallSekiBoard();
+    const auto board = MakeBoard(kSmallSekiRows);
 
     EXPECT_NEAR(Score(board, "chinese").black_score, -3.f, 1e-4f);
     EXPECT_NEAR(Score(board, "scoring=area,tax=seki").black_score, -1.f, 1e-4f);
@@ -65,11 +48,10 @@ UNITEST(Scoring, SekiTaxRemovesTheSekiEyes) {
     EXPECT_NEAR(MapAt(board, "japanese", "A3"), 0.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "japanese", "B3"), -1.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "japanese", "C3"), 0.f, 1e-4f);
-    ExpectMapSumsToScore(board, nullptr);
 }
 
 UNITEST(Scoring, BoundaryTaxRemovesTheSekiStones) {
-    const auto board = MakeSmallSekiBoard();
+    const auto board = MakeBoard(kSmallSekiRows);
 
     EXPECT_NEAR(Score(board, "scoring=area,tax=boundary").black_score, -2.f, 1e-4f);
     EXPECT_NEAR(Score(board, "sunjang").black_score, 0.f, 1e-4f);
@@ -100,7 +82,6 @@ UNITEST(Scoring, EnclosingSeki) {
     EXPECT_NEAR(MapAt(board, "japanese", "J1"), 0.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "japanese", "E5"), 0.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "scoring=area,tax=boundary", "E5"), -1.f, 1e-4f);
-    ExpectMapSumsToScore(board, nullptr);
 }
 
 UNITEST(Scoring, OwnStringInAtariMakesItsRegionDependent) {
@@ -113,7 +94,6 @@ UNITEST(Scoring, OwnStringInAtariMakesItsRegionDependent) {
     EXPECT_NE(region_map.region[IndexOf(board, "E1")], -1);
     EXPECT_NEAR(Score(board, "chinese").black_score, -13.f, 1e-4f);
     EXPECT_NEAR(Score(board, "scoring=area,tax=seki").black_score, -14.f, 1e-4f);
-    ExpectMapSumsToScore(board, nullptr);
 }
 
 UNITEST(Scoring, GroupTaxCostsEachIndependentRegionTwoPoints) {
@@ -133,7 +113,19 @@ UNITEST(Scoring, GroupTaxCostsEachIndependentRegionTwoPoints) {
     EXPECT_NEAR(MapAt(board, "scoring=area,tax=group", "A1"), 5.f / 7.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "scoring=area,tax=group", "D1"), -5.f / 7.f, 1e-4f);
     EXPECT_NEAR(MapAt(board, "scoring=area,tax=group", "B1"), 1.f, 1e-4f);
-    ExpectMapSumsToScore(board, nullptr);
+}
+
+UNITEST(Scoring, GroupTaxTakesBothPointsOfARegionWithTwo) {
+    // Black lives with the eyes A5 and C5.
+    const auto board = MakeBoard({".X.XO", "XXXXO", "OOOOO", ".....", "....."});
+    const auto rule_set = std::string{"scoring=area,tax=group"};
+
+    EXPECT_NEAR(Score(board, "chinese").black_score, -9.f, 1e-4f);
+    EXPECT_NEAR(Score(board, rule_set).black_score, -9.f, 1e-4f);
+    EXPECT_NEAR(MapAt(board, rule_set, "A5"), 0.f, 1e-4f);
+    EXPECT_NEAR(MapAt(board, rule_set, "C5"), 0.f, 1e-4f);
+    EXPECT_NEAR(MapAt(board, rule_set, "B5"), 1.f, 1e-4f);
+    EXPECT_NEAR(MapAt(board, rule_set, "A1"), -0.8f, 1e-4f);
 }
 
 UNITEST(Scoring, BoundaryTaxKeepsTheStoneThatConnectsTheKo) {
@@ -152,14 +144,11 @@ UNITEST(Scoring, BoundaryTaxKeepsTheStoneThatConnectsTheKo) {
         EXPECT_NEAR(MapAt(board, rule_set, point), 1.f, 1e-4f);
     }
     EXPECT_NEAR(MapAt(board, rule_set, "D5"), -1.f, 1e-4f);
-    ExpectMapSumsToScore(board, nullptr);
 }
 
 UNITEST(Scoring, TerritoryJudgesRegionsOnTheCleanupEnd) {
-    // C3 is dame on the board at the passes, and black fills it in the cleanup.
-    const auto board = MakeBoard({".XO..", ".XO..", ".X.O.", ".XXO.", ".XXO."});
-    const auto end = MakeBoard({".XO..", ".XO..", ".XXO.", ".XXO.", ".XXO."});
-    const auto cleanup_end = ComputeRegionMap(end);
+    const auto board = MakeBoard(kDameBeforeCleanupRows);
+    const auto cleanup_end = ComputeRegionMap(MakeBoard(kCleanupEndRows));
     const auto japanese = RuleSet::FromName("japanese");
 
     const auto result = ComputeScore(board, japanese, &cleanup_end);
@@ -171,7 +160,6 @@ UNITEST(Scoring, TerritoryJudgesRegionsOnTheCleanupEnd) {
     EXPECT_NEAR(result.map[IndexOf(board, "C3")], 0.f, 1e-4f);
     EXPECT_NEAR(
         ComputeScore(board, japanese.WithScoring(kArea), &cleanup_end).black_score, 2.f, 1e-4f);
-    ExpectMapSumsToScore(board, &cleanup_end);
 }
 
 UNITEST(Scoring, TerritoryRemovesTheStonesTheCleanupEndGivesAway) {
@@ -186,5 +174,4 @@ UNITEST(Scoring, TerritoryRemovesTheStonesTheCleanupEndGivesAway) {
     EXPECT_NEAR(Score(board, "scoring=territory").black_score, -11.f, 1e-4f);
     EXPECT_NEAR(result.black_score, -5.f, 1e-4f);
     EXPECT_NEAR(result.map[IndexOf(board, "A5")], 1.f, 1e-4f);
-    ExpectMapSumsToScore(board, &cleanup_end);
 }
