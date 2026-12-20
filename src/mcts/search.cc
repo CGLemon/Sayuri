@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
 #include <iomanip>
 #include <numeric>
 #include <random>
@@ -1119,21 +1118,12 @@ void Search::ClearTrainingBuffer() {
 }
 
 void Search::SaveTrainingBuffer(std::string filename) {
-    auto file = std::ofstream{};
-    file.open(filename, std::ios_base::app);
-
-    if (!file.is_open()) {
-        LOGGING << "Fail to create the file: " << filename << '!' << std::endl;
-        return;
-    }
-
     auto chunk = std::vector<TrainingData>{};
     GatherTrainingBuffer(chunk);
 
-    for (auto& buf : chunk) {
-        buf.StreamOut(file);
+    if (!SaveTrainingData(filename, chunk)) {
+        LOGGING << "Fail to create the file: " << filename << '!' << std::endl;
     }
-    file.close();
 }
 
 void Search::UpdateTerritoryHelper() {
@@ -1198,6 +1188,7 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
         }
 
         buf.ownership.resize(num_intersections, 0);
+        buf.scoring.resize(num_intersections, 0);
         for (int idx = 0; idx < num_intersections; ++idx) {
             const auto owner = ownership[idx];
             if (owner == buf.side_to_move) {
@@ -1207,6 +1198,8 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
             } else {
                 buf.ownership[idx] = 0;
             }
+            // Without taxes the scoring map equals the ownership.
+            buf.scoring[idx] = 120 * buf.ownership[idx];
         }
 
         // Compute average Q/score value.
@@ -1315,8 +1308,6 @@ void Search::GatherData(const GameState& state, ComputationResult& result, bool 
     }
 
     auto data = TrainingData{};
-    data.version = GetTrainingVersion();
-    data.mode = GetTrainingMode();
     data.discard = discard;
 
     data.board_size = result.board_size;

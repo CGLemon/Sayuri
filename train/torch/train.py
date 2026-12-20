@@ -53,6 +53,7 @@ class TrainingPipe():
         self.chunks_increasing_scale = cfg.chunks_increasing_scale
         self.chunks_increasing_alpha = cfg.chunks_increasing_alpha
         self.chunks_increasing_beta = cfg.chunks_increasing_beta
+        self.add_to_total_chunks = cfg.add_to_total_chunks
         self.num_all_chunks = 0
 
         # The stpes of storing the last model and validating it per epoch.
@@ -273,7 +274,7 @@ class TrainingPipe():
         self._stream_parser = StreamParser(self.down_sample_rate, self.policy_surprise_factor)
         self._batch_gen = BatchGenerator(self.cfg.boardsize, self.cfg.input_channels)
 
-        self.num_all_chunks = len(gather_filenames(self.train_dir))
+        self.num_all_chunks = len(gather_filenames(self.train_dir)) + self.add_to_total_chunks
         if not self.chunks_increasing_c is None:
             # Compute the best window size for self-play learning. The formula is based on
             # "Accelerating Self-Play Learning in Go". Please see the formula here,

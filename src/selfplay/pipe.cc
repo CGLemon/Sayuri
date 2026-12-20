@@ -1,12 +1,11 @@
 #include "selfplay/pipe.h"
 
 #include <algorithm>
-#include <stdexcept>
+#include <utility>
 
 #include "config.h"
 #include "mcts/time_control.h"
 #include "utils/filesystem.h"
-#include "utils/gzip_helper.h"
 #include "utils/log.h"
 #include "utils/option.h"
 #include "utils/random.h"
@@ -115,48 +114,32 @@ bool SelfPlayPipe::SaveSgf(std::string& sgfstring) {
 }
 
 bool SelfPlayPipe::SaveChunk(const int out_id, float vdata_prob, std::vector<TrainingData>& chunk) {
-    const auto SaveFile = [](std::string out_name, std::ostringstream& oss) {
-        bool is_open = true;
-        auto buf = oss.str();
-        try {
-            SaveGzip(out_name, buf);
-        } catch (const std::exception& e) {
-            auto file = std::ofstream{};
-            file.open(out_name, std::ios_base::app);
-            is_open = file.is_open();
-
-            if (!is_open) {
-                LOGGING << "Fail to create the file: " << out_name << '!' << std::endl;
-            } else {
-                file << buf;
-                file.close();
-            }
+    const auto SaveFile = [](const std::string& out_name, const std::vector<TrainingData>& data) {
+        const bool is_saved = SaveTrainingData(out_name, data);
+        if (!is_saved) {
+            LOGGING << "Fail to create the file: " << out_name << '!' << std::endl;
         }
-        return is_open;
+        return is_saved;
     };
-    auto tdata_out_name =
-        ConcatPath(tdata_directory_hash_, "game_" + std::to_string(out_id) + ".txt");
-    auto vdata_out_name =
-        ConcatPath(vdata_directory_hash_, "game_" + std::to_string(out_id) + ".txt");
-
-    auto tdata_oss = std::ostringstream{};
-    auto vdata_oss = std::ostringstream{};
+    const auto out_name = "game_" + std::to_string(out_id) + ".npz";
+    auto tdata = std::vector<TrainingData>{};
+    auto vdata = std::vector<TrainingData>{};
     vdata_prob = std::max(std::min(vdata_prob, 1.0f), 0.0f);
 
     for (auto& data : chunk) {
         if (Random<>::Get().Roulette(1.0f - vdata_prob)) {
-            data.StreamOut(tdata_oss);
+            tdata.emplace_back(std::move(data));
         } else {
-            data.StreamOut(vdata_oss);
+            vdata.emplace_back(std::move(data));
         }
     }
 
-    bool is_open = true;
-    is_open &= SaveFile(tdata_out_name, tdata_oss);
-    is_open &= SaveFile(vdata_out_name, vdata_oss);
+    bool is_saved = true;
+    is_saved &= SaveFile(ConcatPath(tdata_directory_hash_, out_name), tdata);
+    is_saved &= SaveFile(ConcatPath(vdata_directory_hash_, out_name), vdata);
 
     chunk.clear();
-    return is_open;
+    return is_saved;
 }
 
 bool SelfPlayPipe::SaveNetQueries(int games, std::string net_queries) {
@@ -314,10 +297,6 @@ void SelfPlayPipe::Loop() {
         LOGGING << "WARNING: The number of self-play games must be greater than parallel games. "
                    "New value is "
                 << max_games_ << "." << std::endl;
-    }
-    if (!IsGzipValid()) {
-        LOGGING << "WARNING: There is no gzip tool. The output chunks may be very large."
-                << std::endl;
     }
     CreateWorkspace();
 

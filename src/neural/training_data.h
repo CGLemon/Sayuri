@@ -1,11 +1,10 @@
 #pragma once
 
-#include <iostream>
+#include <cstdint>
+#include <string>
 #include <vector>
 
 struct TrainingData {
-    int version;
-    int mode;
     int board_size;
     float komi;
     int side_to_move;
@@ -14,6 +13,7 @@ struct TrainingData {
     std::vector<float> probabilities;
     std::vector<float> auxiliary_probabilities;
     std::vector<int> ownership;
+    std::vector<std::int8_t> scoring; // the scoring map times 120
 
     int result;
 
@@ -34,39 +34,10 @@ struct TrainingData {
 
     int accum_resign_cnt;
     bool discard{false};
-
-    /*
-       Output format is here. Every v2 data package is 53 lines.
-
-       ------- Version -------
-        L1        : Version
-        L2        : Mode
-
-        ------- Inputs data -------
-        L3        : Board Size
-        L4        : Komi
-        L5        : Rule
-        L6        : Wave
-        L7  - L43 : Binary Features
-        L44       : Current Player
-
-        ------- Prediction data -------
-        L45       : Probabilities
-        L46       : Auxiliary Probabilities
-        L47       : Ownership
-        L48       : Result
-        L49       : Average Q Value, Short, Middel, Long
-        L50       : Final Score
-        L51       : Average Score Lead, Short, Middel, Long
-
-        ------- Misc data -------
-        L52       : Q Stddev, Score Stddev
-        L53       : KLD
-
-     */
-    void StreamOut(std::ostream& out) const;
 };
 
-int GetTrainingVersion();
+// Saves the data that are not discarded into one npz file. They must share
+// one board size. The arrays are listed in train/README.md.
+bool SaveTrainingData(const std::string& filename, const std::vector<TrainingData>& chunk);
 
-int GetTrainingMode();
+int GetTrainingVersion();

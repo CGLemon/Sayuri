@@ -1,103 +1,98 @@
 #include "neural/training_data.h"
 
+#include <cassert>
+#include <cstddef>
+
 #include "game/types.h"
 #include "neural/encoder.h"
+#include "utils/npz_writer.h"
 
-void ArrayStreamOut(std::ostream& out, const std::vector<float>& arr) {
-    const auto size = arr.size();
-    for (size_t i = 0; i < size; ++i) {
-        out << arr[i];
-        if (i != size - 1)
-            out << ' ';
-    }
-    out << std::endl;
-}
+bool SaveTrainingData(const std::string& filename, const std::vector<TrainingData>& chunk) {
+    constexpr std::size_t kNumGlobals = 10;
+    constexpr std::size_t kNumTargets = 13;
 
-void OwnershipStreamOut(std::ostream& out, const std::vector<int>& arr) {
-    const auto size = arr.size();
-    for (size_t i = 0; i < size; ++i) {
-        const auto v = arr[i];
-        if (v == 0) {
-            out << 0;
-        } else if (v == 1) {
-            out << 1;
-        } else if (v == -1) {
-            out << (1 + 2);
+    auto saved_data = std::vector<const TrainingData*>{};
+    for (const auto& data : chunk) {
+        if (!data.discard) {
+            saved_data.emplace_back(&data);
         }
     }
-    out << std::endl;
-}
+    const auto num_data = saved_data.size();
+    const auto board_size = saved_data.empty() ? 0 : saved_data[0]->board_size;
+    const auto num_intersections = static_cast<std::size_t>(board_size * board_size);
+    const auto num_packed = (num_intersections + 7) / 8;
+    const auto num_binary_planes =
+        static_cast<std::size_t>(Encoder::GetInputChannels() - Encoder::GetNumMiscFeatures());
 
-void PlanesStreamOut(std::ostream& out, const std::vector<float>& arr) {
-    const auto planes = Encoder::GetInputChannels();
-    const auto size = arr.size();
-    const auto spatial = size / planes;
-    const bool remaining = (spatial % 4 != 0);
-    const auto saved_planes =
-        planes - Encoder::GetNumMiscFeatures(); // Last 6 channels are not binary features.
+    auto planes = std::vector<std::uint8_t>(num_data * num_binary_planes * num_packed, 0);
+    auto globals = std::vector<float>{};
+    auto policy = std::vector<float>{};
+    auto ownership = std::vector<std::int8_t>{};
+    auto scoring = std::vector<std::int8_t>{};
+    auto targets = std::vector<float>{};
 
-    for (size_t p = 0; p < saved_planes; ++p) {
-        for (size_t idx = 0; idx + 4 <= spatial; idx += 4) {
-            int hex = 0;
+    for (std::size_t n = 0; n < num_data; ++n) {
+        const auto& data = *saved_data[n];
+        assert(data.board_size == board_size);
 
-            auto bit_1 = (int)arr[idx + spatial * p + 0];
-            auto bit_2 = (int)arr[idx + spatial * p + 1];
-            auto bit_3 = (int)arr[idx + spatial * p + 2];
-            auto bit_4 = (int)arr[idx + spatial * p + 3];
-
-            hex += bit_1;
-            hex += bit_2 << 1;
-            hex += bit_3 << 2;
-            hex += bit_4 << 3;
-
-            out << std::hex << hex;
-        }
-        if (remaining) {
-            out << (bool)arr[spatial * (p + 1) - 1];
+        for (std::size_t p = 0; p < num_binary_planes; ++p) {
+            auto* packed = planes.data() + (n * num_binary_planes + p) * num_packed;
+            for (std::size_t idx = 0; idx < num_intersections; ++idx) {
+                if (data.planes[p * num_intersections + idx] != 0.f) {
+                    // The bit order of numpy.packbits.
+                    packed[idx / 8] |= 0x80 >> (idx % 8);
+                }
+            }
         }
 
-        out << std::dec << std::endl;
+        // The last five are tax_seki, tax_group, tax_boundary, button and capture.
+        globals.insert(std::end(globals),
+                       {static_cast<float>(data.board_size),
+                        data.komi,
+                        data.rule,
+                        data.wave,
+                        data.side_to_move == kBlack ? 1.f : 0.f,
+                        0.f,
+                        0.f,
+                        0.f,
+                        0.f,
+                        0.f});
+
+        policy.insert(
+            std::end(policy), std::begin(data.probabilities), std::end(data.probabilities));
+        policy.insert(std::end(policy),
+                      std::begin(data.auxiliary_probabilities),
+                      std::end(data.auxiliary_probabilities));
+        ownership.insert(std::end(ownership), std::begin(data.ownership), std::end(data.ownership));
+        scoring.insert(std::end(scoring), std::begin(data.scoring), std::end(data.scoring));
+
+        targets.insert(std::end(targets),
+                       {static_cast<float>(data.result),
+                        data.avg_q_value,
+                        data.short_avg_q,
+                        data.middle_avg_q,
+                        data.long_avg_q,
+                        data.final_score,
+                        data.avg_score_lead,
+                        data.short_avg_score,
+                        data.middle_avg_score,
+                        data.long_avg_score,
+                        data.q_stddev,
+                        data.score_stddev,
+                        data.kld});
     }
-}
 
-void TrainingData::StreamOut(std::ostream& out) const {
-    if (discard) {
-        return;
-    }
-
-    // the "Version" part
-    out << version << std::endl;
-    out << mode << std::endl;
-
-    // the "Inputs" part
-    out << board_size << std::endl;
-    out << komi << std::endl;
-    out << rule << std::endl;
-    out << wave << std::endl;
-    PlanesStreamOut(out, planes);
-    out << (side_to_move == kBlack ? 1 : 0) << std::endl;
-
-    // the "Prediction" part
-    ArrayStreamOut(out, probabilities);
-    ArrayStreamOut(out, auxiliary_probabilities);
-    OwnershipStreamOut(out, ownership);
-
-    out << result << std::endl;
-    out << avg_q_value << ' ' << short_avg_q << ' ' << middle_avg_q << ' ' << long_avg_q
-        << std::endl;
-    out << final_score << std::endl;
-    out << avg_score_lead << ' ' << short_avg_score << ' ' << middle_avg_score << ' '
-        << long_avg_score << std::endl;
-
-    // the "Misc" part
-    out << q_stddev << ' ' << score_stddev << std::endl;
-    out << kld << std::endl;
+    auto writer = NpzWriter{};
+    writer.Add<std::int32_t>("version", {}, {GetTrainingVersion()});
+    writer.Add<std::uint8_t>("planes", {num_data, num_binary_planes, num_packed}, planes);
+    writer.Add<float>("globals", {num_data, kNumGlobals}, globals);
+    writer.Add<float>("policy", {num_data, 2, num_intersections + 1}, policy);
+    writer.Add<std::int8_t>("ownership", {num_data, num_intersections}, ownership);
+    writer.Add<std::int8_t>("scoring", {num_data, num_intersections}, scoring);
+    writer.Add<float>("targets", {num_data, kNumTargets}, targets);
+    return writer.Save(filename);
 }
 
 int GetTrainingVersion() {
     return Encoder::GetEncoderVersion();
-}
-
-int GetTrainingMode() {
-    return 0;
 }

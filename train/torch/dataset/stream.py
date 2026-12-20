@@ -1,8 +1,8 @@
 import torch
 import numpy as np
-import random, math, os, glob, io, gzip, sys
+import random, math, os, glob, sys
 
-from .data import Data
+from .data import Data, DataStream
 
 def stdout_write(val):
     sys.stdout.write(val)
@@ -38,12 +38,8 @@ class StreamLoader:
             return stream
 
         try:
-            if filename.find(".gz") >= 0:
-                with gzip.open(filename, "rt") as f:
-                    stream = io.StringIO(f.read())
-            else:
-                with open(filename, "r") as f:
-                    stream = io.StringIO(f.read())
+            with np.load(filename) as npz:
+                stream = DataStream({ k : npz[k] for k in npz.files })
         except:
             stdout_write("Could not open the file: {}\n".format(filename))
         return stream

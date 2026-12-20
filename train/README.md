@@ -9,6 +9,24 @@ Once your data is ready, execute the training script
 
     $ python3 torch/train.py -j sl-setting.json
 
+The total number of chunks in the names of the checkpoint and weights files is the number of files in ```TrainDirectory``` plus ```AddToTotalChunks``` in the ```Train``` block (0 by default). After deleting old data, set ```AddToTotalChunks``` to the number of deleted files so that the total does not go down.
+
+## Training Data
+
+Self-play writes one npz file per game, ```tdata/<HASH>/game_N.npz``` for training and ```vdata/<HASH>/game_N.npz``` for validation, and sends each record to ```vdata``` with a 10% chance. Both files are written even when they hold no record. The GTP command ```dump_training_buffer <file>``` writes the same format and overwrites the file. With ```-DUSE_ZLIB=1``` the arrays are compressed.
+
+Each file holds the arrays below. N is the number of records and A is the number of intersections of the board.
+
+| Array | Type | Shape | Content |
+| --- | --- | --- | --- |
+| `version` | int32 | `[]` | The data version, 2. |
+| `planes` | uint8 | `[N, 37, ceil(A/8)]` | The binary input planes, each packed in the bit order of `numpy.packbits`. The last 6 input planes are rebuilt from `globals` when reading. |
+| `globals` | float32 | `[N, 10]` | Board size, komi with the penalty, scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group`, `tax_boundary`, the button is not taken yet and `capture`. The last five are 0 for now. |
+| `policy` | float32 | `[N, 2, A+1]` | The policy of this move and of the next move, pass last. |
+| `ownership` | int8 | `[N, A]` | The final ownership from the side to move: 1, 0 or -1. |
+| `scoring` | int8 | `[N, A]` | The final scoring map from the side to move, times 120. It equals 120 times `ownership` for now. |
+| `targets` | float32 | `[N, 13]` | Result, average Q value, short, middle and long term Q values, final score, average score lead, short, middle and long term scores, Q stddev, score stddev and the policy KLD. |
+
 
 ## Python Engine
 

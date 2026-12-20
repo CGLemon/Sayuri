@@ -58,6 +58,10 @@ The selfplay-setting.json file defines the key parameters for the neural network
         "NumberChunks": 20000,       # Maximum number of recent chunks to load.
                                      # By default, each chunk contains one game.
 
+        "AddToTotalChunks": 0,       # Added to the number of chunks on disk to get the total
+                                     # number of chunks. Set it to the number of deleted chunks
+                                     # after deleting old data.
+
         "PolicySurpriseFactor": 0.5, # A factor affecting sample selection rates.
 
         "LearningRateSchedule": [

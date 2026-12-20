@@ -48,6 +48,7 @@ class Config:
         self.chunks_increasing_scale = train.get("ChunksIncreasingScale", 1.0)
         self.chunks_increasing_alpha = train.get("ChunksIncreasingAlpha", 0.75)
         self.chunks_increasing_beta = train.get("ChunksIncreasingBeta", 0.4)
+        self.add_to_total_chunks = train.get("AddToTotalChunks", 0)
         self.soft_loss_weight = train.get("SoftLossWeight", 0.1)
         self.swa_max_count = train.get("SwaMaxCount", 16)
         self.swa_steps = train.get("SwaSteps", 100)
