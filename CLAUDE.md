@@ -12,7 +12,7 @@ This file applies to all agent tasks that modify code, configuration, documentat
 - Sayuri is a Go engine built primarily with C++17 and CMake. Its core runtime modes are `gtp`, `selfplay`, and `benchmark` (with an additional `test` mode for unitests).
 - The engine lives in `src/`, with subsystems such as `game`, `mcts`, `neural`, `pattern`, `selfplay`, `benchmark`, and `utils`.
 - `src/main.cc` switches between the modes based on `mode`. `src/config.cc` registers every CLI option (the `--help` output) and resolves the runtime defaults such as threads and batch size.
-- The repo also includes Bash-based self-play/RL workflows and Python training tools, so tasks may span C++, Bash, Python, config files, and documentation. `bash/README.md` and `bash/CONFIG.md` are the primary workflow and configuration references, and `train/README.md` documents the Python tools.
+- The repo also includes a Python self-play/RL loop (`rl/run.py`) and Python training tools, so tasks may span C++, Python, config files, and documentation. `rl/README.md` and `rl/CONFIG.md` are the primary workflow and configuration references, and `train/README.md` documents the Python tools.
 
 ## Workflow
 
@@ -26,7 +26,7 @@ These guides are not loaded automatically. Read the matching guide before starti
 
 | Before you | Read | It covers |
 | --- | --- | --- |
-| Edit a `.cc`, `.h`, or `.cu` file under `src/`, or a Python or Bash script under `train/` or `bash/` | [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) | Naming, include, and comment conventions, `.cu` formatting, and Python and Bash style |
+| Edit a `.cc`, `.h`, or `.cu` file under `src/`, or a Python script under `train/` or `rl/` | [docs/agents/CODING_STANDARDS.md](docs/agents/CODING_STANDARDS.md) | Naming, include, and comment conventions, `.cu` formatting, and Python style |
 | Add or edit a file under `src/tests/` | [docs/agents/TESTING.md](docs/agents/TESTING.md) | The `UNITEST` harness, the `EXPECT_*` assertions, and where test code belongs |
 | Add or change a network structure (a block, layer, head, or weight-file entry), or change how a backend computes one (a forward pipe, layer, kernel, or precision setting), e.g. in `train/torch/network/`, `src/neural/description.h`, `src/neural/loader.cc`, or a backend under `src/neural/blas/`, `src/neural/cuda/`, or `src/neural/trt/` | [docs/agents/NETWORK_VALIDATION.md](docs/agents/NETWORK_VALIDATION.md) | The Python-vs-C++ parity procedure, its negative control, and known pitfalls |
 | Start a feature that goes from a task to a PR through working docs in `ai_context/` | [.claude/flows/feature_flow.md](.claude/flows/feature_flow.md) | The prompt for each step, from `task.md` through the phase plans to the PR, and the skill each step uses |
@@ -91,6 +91,6 @@ Treat the following paths as high-risk or non-routine areas. Do not modify them 
 
 - Keep the change scope as small as possible: only modify the files and code blocks required to complete the task, and do not perform unrelated refactors, bulk renames, or large file moves unless the task itself is a refactor.
 - Do not leave machine-specific absolute paths in tracked examples, shared configs, or documentation. If local testing needs absolute paths, keep them in untracked files or on the command line.
-- If you change CLI behavior, GTP commands, config options, runtime modes, training flow, or usage instructions, review and update the related docs and examples as needed, commonly including `README.md`, `docs/COMPILE.md`, `docs/ANALYZE.md` (the GTP analysis commands), `bash/README.md`, `bash/CONFIG.md`, `bash/configs/`, and `train/README.md`.
+- If you change CLI behavior, GTP commands, config options, runtime modes, training flow, or usage instructions, review and update the related docs and examples as needed, commonly including `README.md`, `docs/COMPILE.md`, `docs/ANALYZE.md` (the GTP analysis commands), `rl/README.md`, `rl/CONFIG.md`, `rl/configs/`, and `train/README.md`.
 - If a change makes `docs/agents/WORKFLOW.md` or a guide in Where to Look outdated, update it in the same change.
 - If the work may touch data formats or benchmark outputs, confirm that they are truly in scope before editing them.

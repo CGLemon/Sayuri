@@ -53,7 +53,7 @@ For instructions on building from source, please refer to this [section](./docs/
 
 Sayuri is a highly efficient self-play learning system for the game of Go that focuses on computational efficiency. In her v0.7 release, Sayuri’s training cost (represented by the purple line) is notably lower than that of both KataGo and Leela Zero. Compared to ELF OpenGo, Sayuri requires approximately 250× less computation. The complete training run was conducted in three months using a single RTX 4080 GPU. By comparison, KataGo’s g104 version reports a reduction of around 50×, making Sayuri’s efficiency improvement considerably larger.
 
-For details on how to run the self-play loop, please refer to this [guide](./bash/README.md).
+For details on how to run the self-play loop, please refer to this [guide](./rl/README.md).
 
 ![sayuri-vs-kata](./img/sayurivskata-v7.png)
 

@@ -40,9 +40,8 @@ git clang-format --force --binary <clang-format 18> -- <changed .cu files>
 
 **Other languages.** Follow the file you are in.
 
-- Python (`train/torch/`): `snake_case` functions/variables, `PascalCase` classes, 4-space indent. There is no formatter config (no `pyproject.toml`/`.flake8`), so match the existing file.
-- Bash (`bash/`): `#!/bin/bash` shebang, hyphenated script names (e.g. `selfplay-worker.sh`; the sourced `default_param.sh` is the exception), `source ./default_param.sh` for shared defaults.
-- For Python, Bash, config files, and Markdown, follow the style already present in the file and keep diffs minimal; do not do broad cross-language reformatting just to make things look cleaner.
+- Python (`train/torch/`, `rl/`): `snake_case` functions/variables, `PascalCase` classes, 4-space indent. There is no formatter config (no `pyproject.toml`/`.flake8`), so match the existing file.
+- For Python, config files, and Markdown, follow the style already present in the file and keep diffs minimal; do not do broad cross-language reformatting just to make things look cleaner.
 
 ### Cases
 

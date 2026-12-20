@@ -8,28 +8,34 @@
 
 ## Performance
 
-With the default settings in the ```bash``` directory, the network can generally reach at least strong amateur level on 19×19 boards within 1 to 2 weeks when training on a single RTX 2070 Super GPU.
+With the default settings in the ```rl/configs``` directory, the network can generally reach at least strong amateur level on 19×19 boards within 1 to 2 weeks when training on a single RTX 2070 Super GPU.
 
 ## Simple Usage
 
-There are two main bash scripts available. The ```setup.sh``` script copies the engine and training scripts into the current directory. Afterwards, you can run simple.sh to start a basic synchronized training loop, which by default utilizes all available GPUs.
+The ```run.py``` script runs the training loop. Each round plays the self-play games with the engine in ```build```, trains the network with ```train/torch/train.py```, and copies the newest SWA weights into the ```weights``` directory for the next round. By default, it uses all available GPUs. Run it from a new directory with a copy of the configs:
 
-    $ cp -r bash selfplay-course
+    $ mkdir selfplay-course
+    $ cp -r rl/configs selfplay-course
     $ cd selfplay-course
-    $ bash setup.sh -s ..
-    $ bash simple.sh
+    $ python3 ../rl/run.py
 
-The ```simple.sh``` script will run in an infinite loop. To safely stop the loop, create a ```kill.txt``` file and the process will terminate after completing the current round.
+The script runs in an infinite loop and reads commands from the standard input, so run it in the foreground, for example in tmux or screen. Type ```stop``` to stop the loop after the current round. Type ```interrupt```, or press Ctrl+C, to stop the running worker at once and exit.
 
-    $ touch kill.txt
+The self-play games are saved in ```selfplay```, the training results in ```workspace```, and the output of each worker is appended to ```logs/selfplay.log``` and ```logs/train.log```. The terminal only shows the progress of the loop.
 
 If you have a multi-GPU system and wish to limit the GPUs used, you can specify which GPUs to use with the -g option:
 
-    $ bash simple.sh -g 1    # run it on the 2nd GPU
+    $ python3 ../rl/run.py -g 1    # run it on the 2nd GPU
 
 To use multiple specific GPUs:
 
-    $ bash simple.sh -g 1 -g 2    # run it on the 2nd and 3rd GPU
+    $ python3 ../rl/run.py -g 1 -g 2    # run it on the 2nd and 3rd GPU
+
+- Some useful arguments
+    - ```-s, --setting```: The training setting file. The default is ```configs/selfplay-setting.json```.
+    - ```-c, --config```: The self-play engine config file. The default is ```configs/selfplay-config.txt```.
+    - ```-w, --workspace```: The training workspace. It overrides the ```StorePath``` of the setting. The default is ```workspace```.
+    - ```-g, --gpu```: Use this GPU. Repeat it for more GPUs.
 
 ## Update Wegihts
 
@@ -48,13 +54,13 @@ For detailed parameter descriptions, see [CONFIG.md](./CONFIG.md).
 
 After preparing ```setting.json```, start training with the following command. Training results will be stored in the ```temp``` directory:
 
-    $ training-worker.sh --no-loop --setting setting.json --workspace temp
+    $ python3 ../train/torch/train.py -j setting.json -w temp
 
-Once training is finished, copy the last weights into the ```weights``` directory:
+Once training is finished, copy the newest weights of ```temp/swa``` into the ```weights``` directory:
 
-    $ gate-worker.sh --no-loop --workspace temp
+    $ cp -p temp/swa/<the newest weights> weights
 
-Please wait until the process is complete. Finally, complete the update by:
+Finally, complete the update by:
 
 1. Replacing the original ```workspace``` with the ```temp``` directory
 2. Updating the ```NeuralNetwork``` settings in ```configs/selfplay-setting.json```

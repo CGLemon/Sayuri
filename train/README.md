@@ -3,7 +3,7 @@
 ## Supervised Learning
 
 
-To begin training, first prepare your training data and a configuration JSON file. You will need to update the ```TrainDirectory``` entry in your configuration file to point to your training data path. You may ask how to find out the data?  The training data must be generated through the Reinforcement Learning (RL) script. For detailed instructions on data generation, please refer to the relevant section in the [bash](../bash/README.md) directory. After running the RL loop, the generated data will be located in selfplay/tdata. 
+To begin training, first prepare your training data and a configuration JSON file. You will need to update the ```TrainDirectory``` entry in your configuration file to point to your training data path. You may ask how to find out the data?  The training data must be generated through the Reinforcement Learning (RL) script. For detailed instructions on data generation, please refer to the relevant section in the [rl](../rl/README.md) directory. After running the RL loop, the generated data will be located in selfplay/tdata. 
 
 Once your data is ready, execute the training script
 

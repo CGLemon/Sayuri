@@ -13,7 +13,7 @@ Turn that into a rule that stops it from happening again, put the rule where it 
 
 ## Why placement matters
 
-Every agent that edits `src/`, `train/`, or `bash/` reads all of `docs/agents/CODING_STANDARDS.md`, so each line added there costs context in every such task and competes for attention with the other rules. A tool check costs nothing to read and never forgets. So a rule belongs in prose only when no tool can check it, and adding a rule should usually mean sharpening or merging an existing one rather than appending a new one.
+Every agent that edits `src/`, `train/`, or `rl/` reads all of `docs/agents/CODING_STANDARDS.md`, so each line added there costs context in every such task and competes for attention with the other rules. A tool check costs nothing to read and never forgets. So a rule belongs in prose only when no tool can check it, and adding a rule should usually mean sharpening or merging an existing one rather than appending a new one.
 
 ## Step 1: Pin down the unwanted code
 
