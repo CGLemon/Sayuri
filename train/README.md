@@ -29,14 +29,14 @@ Each file holds the arrays below. N is the number of records and A is the number
 
 ## Training Logs
 
-Training appends one JSON object per line to ```training.jsonl``` in ```StorePath``` every ```VerboseSteps``` steps (at least 100), and to ```validation.jsonl``` each time the weights are saved, after every ```StepsPerEpoch``` steps and when the run stops, if ```ValidationDirectory``` is set. Each object holds ```time``` (Unix time in seconds), ```games``` (the total number of chunks), ```steps```, ```samples```, ```speed```, ```lr```, ```batch_size```, and the average of every loss over the steps the line covers, such as ```loss```, ```prob_loss``` and ```ownership_loss```.
+Training appends one JSON object per line to ```training.jsonl``` in ```StorePath``` every ```VerboseSteps``` steps (at least 100), and to ```validation.jsonl``` each time the weights are saved, if ```ValidationDirectory``` is set. Each object holds ```time``` (Unix time in seconds), ```games``` (the total number of chunks), ```steps```, ```samples```, ```speed```, ```lr```, ```batch_size```, and the average of every loss over the steps the line covers, such as ```loss```, ```prob_loss``` and ```ownership_loss```.
 
 To plot one or more logs, type
 
     $ python3 torch/analysis/plot_loss.py -f workspace/training.jsonl workspace/validation.jsonl --y-axis loss prob_loss
 
 - Some useful arguments
-    - ```--x-axis```: One of steps/samples/games/time. The time is in hours since the first line of each file.
+    - ```--x-axis```: One of steps/samples/games/time. The time is in hours since the first line of the files in the same directory, so the training and validation logs of one run line up.
     - ```--y-axis```: The keys to plot, one subplot each. The default is ```loss```.
     - ```--label```: The label of each file. By default, the parts of the paths that differ.
     - ```-o, --output```: Save the figure to this file instead of showing it.

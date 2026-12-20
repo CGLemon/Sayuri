@@ -12,46 +12,49 @@ def read_jsonl(filename):
                 rows.append(json.loads(line))
     return rows
 
-def make_labels(filenames):
-    # Drop the path components that every file shares at the front and at the back.
+def strip_shared_path_parts(filenames):
     parts_list = [os.path.normpath(name).split(os.sep) for name in filenames]
     num_parts = min(len(parts) for parts in parts_list)
 
     front = 0
-    while front < num_parts and len({ parts[front] for parts in parts_list }) == 1:
+    while front < num_parts - 1 and len({ parts[front] for parts in parts_list }) == 1:
         front += 1
     back = 0
-    while back < num_parts - front and len({ parts[-1-back] for parts in parts_list }) == 1:
+    while back < num_parts - front - 1 and len({ parts[-1-back] for parts in parts_list }) == 1:
         back += 1
+    return [os.sep.join(parts[front:len(parts)-back]) for parts in parts_list]
 
-    labels = list()
-    for name, parts in zip(filenames, parts_list):
-        label = os.sep.join(parts[front:len(parts)-back])
-        labels.append(label if len(label) != 0 else name)
-    return labels
+def get_start_times(filenames, rows_list):
+    # A run writes its training and validation logs to one directory, so they share the start time.
+    dirnames = [os.path.dirname(os.path.abspath(name)) for name in filenames]
+    first_times = dict()
+    for dirname, rows in zip(dirnames, rows_list):
+        for row in rows[:1]:
+            first_times[dirname] = min(first_times.get(dirname, row["time"]), row["time"])
+    return [first_times.get(dirname) for dirname in dirnames]
 
-def get_xy(rows, x_axis, y_axis):
+def get_xy(rows, x_axis, y_axis, start_time):
     xx, yy = list(), list()
     for row in rows:
         if y_axis not in row:
             continue
         if x_axis == "time":
-            # Hours since the first line of the file.
-            xx.append((row["time"] - rows[0]["time"]) / 3600)
+            xx.append((row["time"] - start_time) / 3600)
         else:
             xx.append(row[x_axis])
         yy.append(row[y_axis])
     return xx, yy
 
 def plot_process(args):
-    labels = args.label if args.label else make_labels(args.filename)
+    labels = args.label if args.label else strip_shared_path_parts(args.filename)
+    rows_list = [read_jsonl(filename) for filename in args.filename]
+    start_times = get_start_times(args.filename, rows_list)
     num_plots = len(args.y_axis)
     fig, axes = plt.subplots(num_plots, 1, sharex=True, squeeze=False, figsize=(8, 3 * num_plots))
 
-    for filename, label in zip(args.filename, labels):
-        rows = read_jsonl(filename)
+    for rows, label, start_time in zip(rows_list, labels, start_times):
         for ax, y_axis in zip(axes[:, 0], args.y_axis):
-            xx, yy = get_xy(rows, args.x_axis, y_axis)
+            xx, yy = get_xy(rows, args.x_axis, y_axis, start_time)
             ax.plot(xx, yy, linestyle="-", linewidth=1, label=label)
 
     for ax, y_axis in zip(axes[:, 0], args.y_axis):

@@ -361,26 +361,25 @@ class TrainingPipe():
         loss = all_loss_dict["loss"]
         return loss, all_loss_dict
 
-    def _get_current_info(self, speed, running_loss_dict):
+    def _get_current_info(self, metrics):
         info = str()
         info += "[steps: {}, samples: {}, speed: {:.2f}, learning rate: {}, batch size: {}] ->".format(
-                    self.current_steps,
-                    self.current_samples,
-                    speed,
-                    self.curr_lr,
-                    self.batchsize)
-        steps = running_loss_dict["steps"]
-        info += " all loss: {:.4f},".format(running_loss_dict["loss"]/steps)
-        info += " prob loss: {:.4f},".format(running_loss_dict["prob_loss"]/steps)
-        info += " aux prob loss: {:.4f},".format(running_loss_dict["aux_prob_loss"]/steps)
-        info += " soft prob loss: {:.4f},".format(running_loss_dict["soft_prob_loss"]/steps)
-        info += " soft aux prob loss: {:.4f},".format(running_loss_dict["soft_aux_prob_loss"]/steps)
-        info += " optimistic loss: {:.4f},".format(running_loss_dict["optimistic_loss"]/steps)
-        info += " ownership loss: {:.4f},".format(running_loss_dict["ownership_loss"]/steps)
-        info += " wdl loss: {:.4f},".format(running_loss_dict["wdl_loss"]/steps)
-        info += " Q values loss: {:.4f},".format(running_loss_dict["q_vals_loss"]/steps)
-        info += " scores loss: {:.4f},".format(running_loss_dict["scores_loss"]/steps)
-        info += " errors loss: {:.4f}".format(running_loss_dict["errors_loss"]/steps)
+                    metrics["steps"],
+                    metrics["samples"],
+                    metrics["speed"],
+                    metrics["lr"],
+                    metrics["batch_size"])
+        info += " all loss: {:.4f},".format(metrics["loss"])
+        info += " prob loss: {:.4f},".format(metrics["prob_loss"])
+        info += " aux prob loss: {:.4f},".format(metrics["aux_prob_loss"])
+        info += " soft prob loss: {:.4f},".format(metrics["soft_prob_loss"])
+        info += " soft aux prob loss: {:.4f},".format(metrics["soft_aux_prob_loss"])
+        info += " optimistic loss: {:.4f},".format(metrics["optimistic_loss"])
+        info += " ownership loss: {:.4f},".format(metrics["ownership_loss"])
+        info += " wdl loss: {:.4f},".format(metrics["wdl_loss"])
+        info += " Q values loss: {:.4f},".format(metrics["q_vals_loss"])
+        info += " scores loss: {:.4f},".format(metrics["scores_loss"])
+        info += " errors loss: {:.4f}".format(metrics["errors_loss"])
         return info
 
     def _get_current_metrics(self, speed, running_loss_dict):
@@ -393,7 +392,6 @@ class TrainingPipe():
             "lr" : self.curr_lr,
             "batch_size" : self.batchsize,
         }
-        # The "steps" of running_loss_dict counts the accumulated steps, not a loss.
         steps = running_loss_dict["steps"]
         for k, v in running_loss_dict.items():
             if k != "steps":
@@ -401,11 +399,12 @@ class TrainingPipe():
         return metrics
 
     def _save_current_info(self, speed, running_loss_dict, filename):
-        stdout_write(self._get_current_info(speed, running_loss_dict) + "\n")
+        metrics = self._get_current_metrics(speed, running_loss_dict)
+        stdout_write(self._get_current_info(metrics) + "\n")
 
         log_file = os.path.join(self.store_path, filename)
         with open(log_file, 'a') as f:
-            f.write(json.dumps(self._get_current_metrics(speed, running_loss_dict)) + "\n")
+            f.write(json.dumps(metrics) + "\n")
 
     def _gather_data_from_loader(self, use_training=True):
         # Fetch the next batch data from disk.
