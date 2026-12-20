@@ -1,6 +1,6 @@
 import torch
 import torch.nn.functional as F
-import time, math, os, sys
+import time, math, os, sys, json
 import argparse
 
 from common.config import Config
@@ -383,13 +383,29 @@ class TrainingPipe():
         info += " errors loss: {:.4f}".format(running_loss_dict["errors_loss"]/steps)
         return info
 
+    def _get_current_metrics(self, speed, running_loss_dict):
+        metrics = {
+            "time" : time.time(),
+            "games" : self.num_all_chunks,
+            "steps" : self.current_steps,
+            "samples" : self.current_samples,
+            "speed" : speed,
+            "lr" : self.curr_lr,
+            "batch_size" : self.batchsize,
+        }
+        # The "steps" of running_loss_dict counts the accumulated steps, not a loss.
+        steps = running_loss_dict["steps"]
+        for k, v in running_loss_dict.items():
+            if k != "steps":
+                metrics[k] = v/steps
+        return metrics
+
     def _save_current_info(self, speed, running_loss_dict, filename):
-        line_log = self._get_current_info(speed, running_loss_dict)
-        stdout_write(line_log + "\n")
+        stdout_write(self._get_current_info(speed, running_loss_dict) + "\n")
 
         log_file = os.path.join(self.store_path, filename)
         with open(log_file, 'a') as f:
-            f.write(line_log + "\n")
+            f.write(json.dumps(self._get_current_metrics(speed, running_loss_dict)) + "\n")
 
     def _gather_data_from_loader(self, use_training=True):
         # Fetch the next batch data from disk.
@@ -446,7 +462,7 @@ class TrainingPipe():
                 running_loss_dict = self._accumulate_loss(running_loss_dict, all_loss_dict)
 
         elapsed = time.time() - clock_time
-        self._save_current_info(self.validation_steps/elapsed, running_loss_dict, "validation.log")
+        self._save_current_info(self.validation_steps/elapsed, running_loss_dict, "validation.jsonl")
         self.net.train()
         self.validation_flag.set_suspend_flag()
         self.train_flag.reset_flag()
@@ -517,7 +533,7 @@ class TrainingPipe():
                         clock_time = time.time()
 
                         # dump the verbose and save the log file
-                        self._save_current_info(self.verbose_steps/elapsed, running_loss_dict, "training.log")
+                        self._save_current_info(self.verbose_steps/elapsed, running_loss_dict, "training.jsonl")
                         running_loss_dict = self._get_new_running_loss_dict(all_loss_dict)
 
                     # update SWA model

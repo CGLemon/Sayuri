@@ -1,145 +1,81 @@
-import argparse, re, os
+import argparse, json, os
 import matplotlib.pyplot as plt
 
-FLOAT_REGEX = "([+-]?(\\d+([.]\\d*)?([eE][+-]?\\d+)?|[.]\\d+([eE][+-]?\\d+)?))" # "([+-]?(\d+([.]\d*)?([eE][+-]?\d+)?|[.]\d+([eE][+-]?\d+)?))"
-INT_REGEX = "([+-]?\\d+)" # "([+-]?\d+)"
+X_AXIS_TYPE_LIST = ["steps", "samples", "games", "time"]
 
-X_AXIS_TYPE_LIST = ["steps", "samples"]
-Y_AXIS_TYPE_LIST = ["all", "policy", "optimistic", "ownership", "wdl", "q", "score"]
-CUT_FIRST_DEFAULT = 1000
+def read_jsonl(filename):
+    rows = list()
+    with open(filename, "r") as f:
+        for line in f:
+            line = line.strip()
+            if len(line) != 0:
+                rows.append(json.loads(line))
+    return rows
 
-class LineDataParser:
-    def __init__(self, line):
-        self._match(line)
+def make_labels(filenames):
+    # Drop the path components that every file shares at the front and at the back.
+    parts_list = [os.path.normpath(name).split(os.sep) for name in filenames]
+    num_parts = min(len(parts) for parts in parts_list)
 
-    def _single_match(self, fmt, as_type=None):
-        val = re.search(fmt, self.line).group(1)
-        if as_type:
-            val = as_type(val)
-        return val
+    front = 0
+    while front < num_parts and len({ parts[front] for parts in parts_list }) == 1:
+        front += 1
+    back = 0
+    while back < num_parts - front and len({ parts[-1-back] for parts in parts_list }) == 1:
+        back += 1
 
-    def _match(self, line):
-        self.line = line
-        self.steps      = self._single_match("steps: {}".format(INT_REGEX), int)
-        self.samples    = self._single_match("samples: {}".format(INT_REGEX), int)
-        self.speed      = self._single_match("speed: {}".format(FLOAT_REGEX), float)
-        self.lr         = self._single_match("learning rate: {}".format(FLOAT_REGEX), float)
-        self.batch_size = self._single_match("batch size: {}".format(INT_REGEX), int)
+    labels = list()
+    for name, parts in zip(filenames, parts_list):
+        label = os.sep.join(parts[front:len(parts)-back])
+        labels.append(label if len(label) != 0 else name)
+    return labels
 
-        self.count_dict = dict()
-        self.count_dict["steps"] = self.steps
-        self.count_dict["samples"] = self.samples
-
-        self.loss_dict = dict()
-        self.loss_dict["all"]        = self._single_match("-> all loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["policy"]     = self._single_match(", prob loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["optimistic"] = self._single_match(", optimistic loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["ownership"]  = self._single_match(", ownership loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["wdl"]        = self._single_match(", wdl loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["q"]          = self._single_match(", Q values loss: {}".format(FLOAT_REGEX), float)
-        self.loss_dict["score"]      = self._single_match(", scores loss: {}".format(FLOAT_REGEX), float)
-
-class GraphInfo:
-    def __init__(self):
-        self._data_list = list()
-
-    def reset(self):
-        self._data_list.clear()
-
-    def append(self, line):
-        self._data_list.append(LineDataParser(line))
-
-    def get_xy_plot(self, *args, **kwargs):
-        x_axis = kwargs.get("x_axis", X_AXIS_TYPE_LIST[0])
-        y_axis = kwargs.get("y_axis", Y_AXIS_TYPE_LIST[0])
-        cut_first = kwargs.get("cut_first", CUT_FIRST_DEFAULT)
-
-        xx, yy = list(), list()
-        for line_data in self._data_list:
-            if line_data.steps > cut_first:
-                xx.append(line_data.count_dict[x_axis])
-                yy.append(line_data.loss_dict[y_axis])
-        return xx, yy
-
-    def get_avg_speed(self):
-        speed_list = list()
-        for line_data in self._data_list:
-            speed_list.append(line_data.speed)
-        return sum(speed_list)/len(speed_list)
-
-def get_graph_info(lines):
-    graph_info = GraphInfo()
-    for line in lines:
-        graph_info.append(line)
-    return graph_info
+def get_xy(rows, x_axis, y_axis):
+    xx, yy = list(), list()
+    for row in rows:
+        if y_axis not in row:
+            continue
+        if x_axis == "time":
+            # Hours since the first line of the file.
+            xx.append((row["time"] - rows[0]["time"]) / 3600)
+        else:
+            xx.append(row[x_axis])
+        yy.append(row[y_axis])
+    return xx, yy
 
 def plot_process(args):
-    graph_info_list = list()
-    existing_names = set()
-    for filename in args.filename:
-        lines = readfile(filename)
-        graph_info_list.append(
-            (get_graph_info(lines), os.path.split(filename)[-1])
-        )
+    labels = args.label if args.label else make_labels(args.filename)
+    num_plots = len(args.y_axis)
+    fig, axes = plt.subplots(num_plots, 1, sharex=True, squeeze=False, figsize=(8, 3 * num_plots))
 
-    for graph_info, file_tail in graph_info_list:
-        xx, yy = graph_info.get_xy_plot(
-            x_axis = args.x_axis,
-            y_axis = args.y_axis,
-            cut_first = args.cut_first
-        )
-        if len(xx) <= 1:
-            print("Not enough lines in the \"{}\", skipping it...".format(file_tail))
-            continue
-        while file_tail in existing_names:
-            fixed_file_tail = file_tail + "-{}".format(len(existing_names))
-            print("The file, \"{}\", is already in the list, replacing \"{}\" with \"{}\"".format(
-                      file_tail, file_tail, fixed_file_tail))
-            file_tail = fixed_file_tail
-        existing_names.add(file_tail)
-        plt.plot(xx, yy, linestyle="-", linewidth=1, label="{}".format(file_tail))
-    plt.ylabel("{} loss".format(args.y_axis))
-    plt.xlabel(args.x_axis)
-    if args.log_scale:
-        plt.xscale("log")
-    plt.grid(linestyle="--", linewidth=1, alpha=0.25)
-    plt.legend()
-    plt.show()
+    for filename, label in zip(args.filename, labels):
+        rows = read_jsonl(filename)
+        for ax, y_axis in zip(axes[:, 0], args.y_axis):
+            xx, yy = get_xy(rows, args.x_axis, y_axis)
+            ax.plot(xx, yy, linestyle="-", linewidth=1, label=label)
 
-def readfile(filename):
-    lines = list()
-    with open(filename, "r") as f:
-        line = f.readline().strip()
-        while len(line) != 0:
-            lines.append(line)
-            line = f.readline().strip()
-    return lines
-    
-def check(args):
-    success = True
-    if args.filename == None:
-        success = False
-        print("Please add argument --filename <str>, -f <str> to load the files.")
-    if not args.x_axis in X_AXIS_TYPE_LIST:
-        success = False
-        print("X axis should be one of {}.".format("/".join([x for x in X_AXIS_TYPE_LIST])))
-    if not args.y_axis in Y_AXIS_TYPE_LIST:
-        success = False
-        print("Loss type should be one of {}.".format("/".join([y for y in Y_AXIS_TYPE_LIST])))
-    return success
+    for ax, y_axis in zip(axes[:, 0], args.y_axis):
+        ax.set_ylabel(y_axis)
+        ax.grid(linestyle="--", linewidth=1, alpha=0.25)
+        ax.legend()
+    axes[-1, 0].set_xlabel("hours" if args.x_axis == "time" else args.x_axis)
+    fig.tight_layout()
+
+    if args.output:
+        fig.savefig(args.output)
+    else:
+        plt.show()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-f", "--filename", nargs="+", metavar="<str>",
-                        help="The input file name(s).", type=str)
-    parser.add_argument("--cut-first", metavar="<int>", default=CUT_FIRST_DEFAULT,
-                        help="Cut the first X steps loss information, default is {}.".format(CUT_FIRST_DEFAULT), type=int)
-    parser.add_argument("--log-scale", default=False,
-                        help="The x-axis will be log scale.", action="store_true")
-    parser.add_argument("--y-axis", "--loss-type", metavar="<str>", default="all",
-                        help="Loss type in {}.".format("/".join([y for y in Y_AXIS_TYPE_LIST])))
-    parser.add_argument("--x-axis", metavar="<str>", default="steps",
-                        help="X axis type in {}.".format("/".join([x for x in X_AXIS_TYPE_LIST])))
-    args = parser.parse_args()
-    if check(args):
-        plot_process(args)
+    parser.add_argument("-f", "--filename", nargs="+", metavar="<str>", required=True,
+                        help="The training.jsonl or validation.jsonl file(s), one line each.", type=str)
+    parser.add_argument("--x-axis", metavar="<str>", default="steps", choices=X_AXIS_TYPE_LIST,
+                        help="X axis type in {}.".format("/".join(X_AXIS_TYPE_LIST)))
+    parser.add_argument("--y-axis", nargs="+", metavar="<str>", default=["loss"],
+                        help="The keys to plot, one subplot each, e.g. loss prob_loss.")
+    parser.add_argument("--label", nargs="+", metavar="<str>",
+                        help="The label of each file. By default, the parts of the paths that differ.")
+    parser.add_argument("-o", "--output", metavar="<str>",
+                        help="Save the figure to this file instead of showing it.")
+    plot_process(parser.parse_args())
