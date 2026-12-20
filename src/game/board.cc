@@ -1523,27 +1523,6 @@ std::vector<int> Board::GetStringList(const int vtx) const {
     return result;
 }
 
-int Board::ComputeScoreOnBoard(const int color,
-                               const int scoring,
-                               const std::vector<int>& territory_helper) const {
-    int black_score_lead = 0;
-
-    auto score_area = std::vector<int>(num_intersections_, kInvalid);
-    ComputeScoreArea(score_area, scoring, territory_helper);
-
-    for (int y = 0; y < board_size_; ++y) {
-        for (int x = 0; x < board_size_; ++x) {
-            const auto idx = GetIndex(x, y);
-            if (score_area[idx] == kBlack) {
-                ++black_score_lead;
-            } else if (score_area[idx] == kWhite) {
-                --black_score_lead;
-            }
-        }
-    }
-    return color == kBlack ? black_score_lead : -black_score_lead;
-}
-
 void Board::ComputeReachArea(std::vector<int>& result) const {
     if (result.size() != (size_t)num_intersections_) {
         result.resize(num_intersections_);

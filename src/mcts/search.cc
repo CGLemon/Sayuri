@@ -10,6 +10,7 @@
 #include <stack>
 
 #include "game/book.h"
+#include "game/scoring.h"
 #include "neural/encoder.h"
 #include "utils/format.h"
 #include "utils/kldivergence.h"
@@ -81,7 +82,7 @@ void Search::PlaySimulation(GameState& currstate,
             const auto komi = currstate.GetKomi();
             const auto offset = currstate.GetPenaltyOffset(kArea, kTerritory);
 
-            currstate.SetRule(kArea);
+            currstate.SetRuleSet(currstate.GetRuleSet().WithScoring(kArea));
             currstate.SetKomi(komi + offset);
         }
     }
@@ -1138,7 +1139,7 @@ void Search::UpdateTerritoryHelper() {
         const auto komi = root_state_.GetKomi();
         const auto offset = root_state_.GetPenaltyOffset(kArea, kTerritory);
 
-        root_state_.SetRule(kArea);
+        root_state_.SetRuleSet(root_state_.GetRuleSet().WithScoring(kArea));
         root_state_.SetKomi(komi + offset);
 
         while (!root_state_.IsGameOver()) {
@@ -1148,7 +1149,7 @@ void Search::UpdateTerritoryHelper() {
     }
     auto end_state = root_state_;
     root_state_ = temp_state;
-    root_state_.SetTerritoryHelper(end_state.GetOwnership());
+    root_state_.SetTerritoryHelper(ComputeRegionMap(end_state.board_));
 }
 
 Parameters* Search::GetParams(bool no_exploring_param) {
@@ -1160,6 +1161,7 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
 
     // Compute the final status positions.
     auto ownership = root_state_.GetOwnership();
+    const auto scoring_map = root_state_.GetScoringMap();
     auto num_intersections = root_state_.GetNumIntersections();
     auto winner = kUndecide;
     auto black_final_score = root_state_.GetFinalScore(kBlack);
@@ -1198,8 +1200,12 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
             } else {
                 buf.ownership[idx] = 0;
             }
-            // Without taxes the scoring map equals the ownership.
-            buf.scoring[idx] = 120 * buf.ownership[idx];
+            // Rounds at random, so that the rounding has no bias.
+            const auto scoring =
+                120.f * (buf.side_to_move == kBlack ? scoring_map[idx] : -scoring_map[idx]);
+            const auto round_up = Random<>::Get().Roulette(scoring - std::floor(scoring));
+            buf.scoring[idx] =
+                static_cast<std::int8_t>(std::floor(scoring) + (round_up ? 1.f : 0.f));
         }
 
         // Compute average Q/score value.
@@ -1322,7 +1328,7 @@ void Search::GatherData(const GameState& state, ComputationResult& result, bool 
     data.planes = Encoder::Get().GetPlanes(state);
     data.probabilities = result.target_policy_dist;
     data.wave = state.GetWave();
-    data.rule = state.GetScoringRule() == kArea ? 0.f : 1.f;
+    data.rule_set = state.GetRuleSet();
     data.kld = result.policy_kld;
 
     // Fill resign count

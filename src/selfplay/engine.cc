@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <sstream>
+#include <stdexcept>
 
 #include "config.h"
 #include "game/game_state.h"
@@ -12,6 +13,25 @@
 #include "utils/log.h"
 #include "utils/random.h"
 #include "utils/splitter.h"
+
+namespace {
+
+// Each query has the probability 'prob', and they add up to 1.
+template <typename Query> const Query& PickQuery(const std::vector<Query>& queries) {
+    constexpr std::uint32_t kRange = 1000000;
+    const auto rand = Random<>::Get().RandFix(kRange);
+
+    auto acc_prob = 0.f;
+    for (const auto& query : queries) {
+        acc_prob += query.prob;
+        if (rand <= kRange * acc_prob) {
+            return query;
+        }
+    }
+    return queries.front();
+}
+
+} // namespace
 
 void Engine::Initialize() {
     default_playouts_ = GetOption<int>("playouts");
@@ -41,6 +61,7 @@ void Engine::ParseQueries() {
 
     for (int idx = 0; idx < query_cnt; ++idx) {
         auto query = GetOption<std::string>("selfplay_query", idx);
+        const auto raw_query = query;
 
         if (query.empty()) {
             break;
@@ -75,17 +96,29 @@ void Engine::ParseQueries() {
             if (q.handicaps >= 2) {
                 handicap_queries_.emplace_back(q);
             }
-        } else if (maintoken->Get<>() == "srs") {
-            // scoring rule set
-            for (int i = 1; i < (int)spt.GetCount(); ++i) {
-                auto scoring = kArea; // default
-                if (spt.GetWord(i)->Get<>() == "area") {
-                    scoring = kArea;
-                } else if (spt.GetWord(i)->Get<>() == "territory") {
-                    scoring = kTerritory;
-                }
-                scoring_set_.emplace_back(scoring);
+        } else if (maintoken->Get<>() == "rsp") {
+            // rule set-probabilities, where "any" expands into every legal value
+            // "rsp:scoring=any,tax=seki:0.5"
+            auto error = spt.GetCount() != 3;
+            const auto weight = error ? 0.f : spt.GetWord(2)->Get<float>(0.f, error);
+            if (error) {
+                throw std::invalid_argument("the query '" + raw_query +
+                                            "' needs the form rsp:<rule set>:<weight>");
             }
+            const auto rule_sets = RuleSet::Expand(spt.GetWord(1)->Get<>());
+            for (const auto& rule_set : rule_sets) {
+                const auto prob = weight / static_cast<float>(rule_sets.size());
+                auto it = std::find_if(std::begin(rule_queries_),
+                                       std::end(rule_queries_),
+                                       [&](const RuleQuery& q) { return q.rule_set == rule_set; });
+                if (it == std::end(rule_queries_)) {
+                    rule_queries_.emplace_back(RuleQuery{rule_set, prob});
+                } else {
+                    it->prob += prob;
+                }
+            }
+        } else if (maintoken->Get<>() == "srs") {
+            throw std::invalid_argument("the query srs is removed, use rsp:<rule set>:<weight>");
         }
     }
 
@@ -104,25 +137,28 @@ void Engine::ParseQueries() {
         }
     }
 
-    if (scoring_set_.empty()) {
-        scoring_set_.emplace_back(kArea);
+    if (rule_queries_.empty()) {
+        rule_queries_.emplace_back(RuleQuery{RuleSet{}, 1.f});
     }
 
-    // Be sure that rule set is valid.
-    const bool has_territory =
-        std::end(scoring_set_) !=
-        std::find(std::begin(scoring_set_), std::end(scoring_set_), kTerritory);
-    const bool has_area = std::end(scoring_set_) !=
-                          std::find(std::begin(scoring_set_), std::end(scoring_set_), kArea);
-    if (has_territory && !has_area) {
-        LOGGING << "Nonsensical option: Scoring Territory needs Scroing Area. "
-                   "We add Scoring Territory automatically.\n";
-        scoring_set_.emplace_back(kTerritory);
+    // The cleanup of territory scoring plays on under the same rule set with area scoring.
+    auto rq_acc_prob = 0.f;
+    for (const auto& q : rule_queries_) {
+        const auto cleanup = q.rule_set.WithScoring(kArea);
+        const auto has_cleanup =
+            std::any_of(std::begin(rule_queries_),
+                        std::end(rule_queries_),
+                        [&](const RuleQuery& other) { return other.rule_set == cleanup; });
+        if (!has_cleanup) {
+            throw std::invalid_argument("the rule set " + q.rule_set.ToString() + " needs " +
+                                        cleanup.ToString() + " in rsp for its cleanup");
+        }
+        LOGGING << "Rule set " << q.rule_set.ToString() << " has the weight " << q.prob << ".\n";
+        rq_acc_prob += q.prob;
     }
-
-    std::sort(std::begin(scoring_set_), std::end(scoring_set_));
-    scoring_set_.erase(std::unique(std::begin(scoring_set_), std::end(scoring_set_)),
-                       std::end(scoring_set_));
+    for (auto& q : rule_queries_) {
+        q.prob /= rq_acc_prob;
+    }
 
     // Adjust the matched NN size.
     agents_->GetNetwork().Reconstruct(Network::Option::Get().SetBoardSize(max_bsize));
@@ -130,7 +166,7 @@ void Engine::ParseQueries() {
 
 void Engine::GatherSgfString(std::string& sgf, int g) {
     auto& state = agents_->GetContext(g).GetState();
-    state.RewriteComment(state.GetRuleString(), 0);
+    state.RewriteComment(state.GetRuleSet().ToString(), 0);
     sgf = Sgf::Get().ToString(state);
 }
 
@@ -142,29 +178,9 @@ void Engine::PrepareGame(int g) {
     auto& state = agents_->GetContext(g).GetState();
 
     state.ClearBoard();
-    state.SetRule(kArea);
 
-    constexpr std::uint32_t kRange = 1000000;
-    std::uint32_t rand = Random<>::Get().RandFix(kRange);
-
-    float acc_prob = 0.f;
-    int select_bk_idx = 0;
-
-    for (int i = 0; i < (int)board_queries_.size(); ++i) {
-        acc_prob += board_queries_[i].prob;
-        if (rand <= kRange * acc_prob) {
-            select_bk_idx = i;
-            break;
-        }
-    }
-    int query_boardsize = board_queries_[select_bk_idx].board_size;
-    float query_komi = board_queries_[select_bk_idx].komi;
-
-    auto candi_scoring_set = scoring_set_;
-    std::shuffle(std::begin(candi_scoring_set), std::end(candi_scoring_set), Random<>::Get());
-    int query_scoring = *std::begin(candi_scoring_set);
-
-    state.Reset(query_boardsize, query_komi, query_scoring);
+    const auto& board_query = PickQuery(board_queries_);
+    state.Reset(board_query.board_size, board_query.komi, PickQuery(rule_queries_).rule_set);
 
     const int h = GetHandicaps(g);
     if (h > 0) {

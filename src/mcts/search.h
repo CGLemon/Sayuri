@@ -48,7 +48,7 @@ public:
             }
         }
 
-        nn_evals_->black_final_score = state.GetFinalScore(kBlack, ownership);
+        nn_evals_->black_final_score = state.GetFinalScore(kBlack);
 
         if (nn_evals_->black_final_score > 1e-4) {
             nn_evals_->black_wl = 1.0f;
@@ -71,7 +71,7 @@ private:
         if (fork_state.GetScoringRule() == kArea) {
             return;
         }
-        fork_state.SetRule(kArea);
+        fork_state.SetRuleSet(fork_state.GetRuleSet().WithScoring(kArea));
         constexpr float kRawOwnershipThreshold = 0.8f;
 
         auto netlist = network.GetOutput(fork_state, Network::kRandom);

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "game/board.h"
+#include "game/rule_set.h"
 #include "game/symmetry.h"
 #include "game/types.h"
 #include "game/zobrist.h"
@@ -211,11 +212,19 @@ void ArgsParser::InitOptionsMap() const {
     kOptionsMap << RegisterOption({"--use-rollout"}, "use_rollout", false)
                        .Group("generic")
                        .Helper("Use random rollout ownership instead of neural network ownership.");
-    kOptionsMap << RegisterOption({"--scoring-rule"}, "scoring_rule", static_cast<int>(kArea))
+    kOptionsMap << RegisterOption({"--rule"}, "rule", "chinese")
                        .Group("generic")
-                       .Choices<int>({"area", "territory"},
-                                     {static_cast<int>(kArea), static_cast<int>(kTerritory)})
-                       .Helper("Select the scoring rule.");
+                       .Setter([](Option& option, std::string_view raw) {
+                           option.Set(RuleSet::FromName(std::string{raw}).ToString());
+                       })
+                       .Helper("Select the rule: chinese, japanese, stone-scoring or sunjang.");
+    kOptionsMap << RegisterOption({"--rule-set"}, "rule_set", std::string{})
+                       .Group("generic")
+                       .Setter([](Option& option, std::string_view raw) {
+                           option.Set(RuleSet::FromRuleSet(std::string{raw}).ToString());
+                       })
+                       .Helper("Select the rule set, e.g. scoring=territory,tax=seki+group. "
+                               "Cannot be used with --rule.");
 
     // gpu options
     kOptionsMap << RegisterOption({"--no-winograd"}, "winograd", true)
@@ -616,6 +625,10 @@ void ArgsParser::Parse(Splitter& spt) {
         OptionParseArgs(args);
     } catch (const std::exception& e) {
         LOGGING << "Command Error: " << e.what() << std::endl;
+        DumpHelper();
+    }
+    if (!IsOptionDefault("rule") && !IsOptionDefault("rule_set")) {
+        LOGGING << "Command Error: --rule and --rule-set cannot be used together." << std::endl;
         DumpHelper();
     }
 

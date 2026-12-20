@@ -23,6 +23,8 @@ public:
     static std::array<std::array<KEY, kZobristSize * 2>, 2> kPrisoner;
     static std::array<KEY, 5> KPass;
     static std::array<KEY, 2> KScoringRule;
+    // seki, group and boundary
+    static std::array<KEY, 3> kTax;
     static std::array<KEY, kZobristSize> kKomi;
 
     static void Initialize();

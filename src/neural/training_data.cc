@@ -45,16 +45,17 @@ bool SaveTrainingData(const std::string& filename, const std::vector<TrainingDat
             }
         }
 
-        // The last five are tax_seki, tax_group, tax_boundary, button and capture.
+        // The last two are button and capture.
+        const auto& rule_set = data.rule_set;
         globals.insert(std::end(globals),
                        {static_cast<float>(data.board_size),
                         data.komi,
-                        data.rule,
+                        rule_set.GetScoring() == kArea ? 0.f : 1.f,
                         data.wave,
                         data.side_to_move == kBlack ? 1.f : 0.f,
-                        0.f,
-                        0.f,
-                        0.f,
+                        rule_set.HasSekiTax() ? 1.f : 0.f,
+                        rule_set.HasGroupTax() ? 1.f : 0.f,
+                        rule_set.HasBoundaryTax() ? 1.f : 0.f,
                         0.f,
                         0.f});
 

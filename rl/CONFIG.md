@@ -104,9 +104,12 @@ The selfplay-config.txt file controls the behavior of the self-play engine, whic
 
 --selfplay-query bhp:9:2:0.1    # Format: boardsize-handicap-probability. 10% of 9×9 games use handicap, up to 2 stones.
 
---selfplay-query srs:area       # Self-play games use area scoring (Chinese rules).
+--selfplay-query rsp:scoring=area:1       # Format: rule set-weight. Half of the games use area scoring (Chinese rules).
 
---selfplay-query srs:territory  # Self-play games use territory scoring (Japanese rules).
+--selfplay-query rsp:scoring=territory:1  # The other half use territory scoring. Each rule set with scoring=territory
+                                          # needs the same rule set with scoring=area, which its cleanup plays under.
+                                          # The rule set syntax is in the top README.md. scoring=any and tax=any expand into
+                                          # every legal combination, which share the weight of their line.
 
 --playouts 150                  # Main number of playouts per move.
 

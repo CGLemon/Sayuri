@@ -6,13 +6,15 @@
 #include <vector>
 
 #include "game/board.h"
+#include "game/rule_set.h"
+#include "game/scoring.h"
 
 class GameState {
 public:
     Board board_;
 
     // Reset all data and clear the board.
-    void Reset(const int boardsize, const float komi, const int scoring);
+    void Reset(const int boardsize, const float komi, const RuleSet& rule_set);
 
     // GTP interface to reset the boardsize.
     void SetBoardSize(const int boardsize);
@@ -44,12 +46,10 @@ public:
     // Set winner.
     void SetWinner(GameResult result);
 
-    // Set scoring rule.
-    void SetRule(const int scoring);
+    void SetRuleSet(const RuleSet& rule_set);
 
-    // Set the territory helper. The element of vector should be one
-    // of kBlack/kWhite/kEmpty.
-    void SetTerritoryHelper(const std::vector<int>& ownership);
+    // Set the region map of the end board after the cleanup of territory scoring.
+    void SetTerritoryHelper(const RegionMap& cleanup_end);
 
     // Transfer GTP vertex string to vertex numeric.
     int TextToVertex(std::string text) const;
@@ -88,9 +88,12 @@ public:
     // should play the stones via this function.
     bool PlayHandicapStones(std::vector<int> movelist_vertex, bool kata_like_handicap_style);
 
-    // Compute final score based on current scoring rule.
+    // Compute final score based on current rule set.
     float GetFinalScore(const int color) const;
-    float GetFinalScore(const int color, const std::vector<int>& territory_helper) const;
+
+    // The scoring map of the current rule set, from black's view. Unlike the ownership,
+    // it has the taxes.
+    std::vector<float> GetScoringMap() const;
 
     // The safe area means both players do not need to play move in
     // it. It can be efficiently to end the a game if someone refuses
@@ -166,6 +169,7 @@ public:
     int GetLiberties(const int vtx) const;
     std::vector<int> GetStringList(const int vtx) const;
     int GetScoringRule() const;
+    const RuleSet& GetRuleSet() const;
 
     std::uint64_t ComputeSymmetryHash(const int symm) const;
     std::uint64_t ComputeSymmetryKoHash(const int symm) const;
@@ -186,7 +190,6 @@ public:
     std::string GetComment(size_t i) const;
 
     float GetWave() const;
-    std::string GetRuleString() const;
 
 private:
     using VertexColor = std::pair<int, int>;
@@ -198,6 +201,9 @@ private:
 
     std::string GetStateString() const;
 
+    // nullptr before the cleanup.
+    const RegionMap* GetCleanupEnd() const;
+
     std::vector<std::shared_ptr<const Board>> game_history_;
 
     std::vector<std::uint64_t> ko_hash_history_;
@@ -208,10 +214,9 @@ private:
 
     // The territory helper helps us to remove the dead stones for scoring.
     // final position.
-    std::vector<int> territory_helper_;
+    RegionMap territory_helper_;
 
-    // Current scoring rule.
-    ScoringRuleType scoring_rule_;
+    RuleSet rule_set_;
 
     // Comment for next move.
     std::string last_comment_;
@@ -231,8 +236,6 @@ private:
     int move_number_;
 
     std::uint64_t komi_hash_;
-
-    std::uint64_t scoring_hash_;
 
     int winner_;
 };

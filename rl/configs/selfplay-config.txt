@@ -36,8 +36,8 @@
 --selfplay-query bkp:8:10:0.01
 --selfplay-query bkp:7:9:0.01
 
---selfplay-query srs:area
---selfplay-query srs:territory
+--selfplay-query rsp:scoring=area:1
+--selfplay-query rsp:scoring=territory:1
 
 --playouts 150
 # --kldgain-per-node 0.000004

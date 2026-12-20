@@ -205,6 +205,18 @@ void SgfNode::PopulateState(GameState currstate) {
     }
 }
 
+std::optional<RuleSet> SgfNode::GetRuleSet() const {
+    const auto res = GetPropertyValue("RU");
+    if (!res) {
+        return std::nullopt;
+    }
+    try {
+        return RuleSet::FromText(*res);
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
+}
+
 SgfNode* SgfNode::GetChild(unsigned int index) {
     if (children_.size() <= index) {
         return nullptr;
@@ -482,9 +494,17 @@ Sgf& Sgf::Get() {
     return sgf;
 }
 
-GameState Sgf::FromFile(std::string filename, unsigned int movenum) {
+GameState Sgf::FromFile(std::string filename, unsigned int movenum, const RuleSet& rule_set) {
     auto node = SgfParser::Get().ParseFromFile(filename);
-    return node->GetMainLineState(movenum);
+    auto state = node->GetMainLineState(movenum);
+    if (const auto sgf_rule_set = node->GetRuleSet()) {
+        state.SetRuleSet(*sgf_rule_set);
+    } else {
+        LOGGING << "The SGF has no RU that Sayuri reads, so the rule stays " << rule_set.ToString()
+                << ".\n";
+        state.SetRuleSet(rule_set);
+    }
+    return state;
 }
 
 GameState Sgf::FromString(std::string sgfstring, unsigned int movenum) {
@@ -521,7 +541,7 @@ std::string Sgf::ToString(GameState& state) {
     out << MakePropertyString("FF", 4);
     out << MakePropertyString("SZ", state.GetBoardSize());
     out << MakePropertyString("KM", state.GetKomi());
-    out << MakePropertyString("RU", state.GetRuleString());
+    out << MakePropertyString("RU", state.GetRuleSet().ToString());
     out << MakePropertyString("PB", bot_name);
     out << MakePropertyString("PW", bot_name);
     out << MakePropertyString("DT", CurrentDateTime());

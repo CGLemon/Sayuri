@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game/agents.h"
+#include "game/rule_set.h"
 #include "game/types.h"
 #include "neural/training_data.h"
 
@@ -33,6 +34,10 @@ private:
         int handicaps;
         float probabilities;
     };
+    struct RuleQuery {
+        RuleSet rule_set;
+        float prob;
+    };
 
     void ParseQueries();
     void SetNormalGame(int g);
@@ -54,7 +59,7 @@ private:
 
     std::vector<BoardQuery> board_queries_;
     std::vector<HandicapQuery> handicap_queries_;
-    std::vector<ScoringRuleType> scoring_set_;
+    std::vector<RuleQuery> rule_queries_;
 
     std::unique_ptr<ParallelAgents> agents_{nullptr};
 };

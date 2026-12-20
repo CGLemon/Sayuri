@@ -9,6 +9,7 @@
 
 #include "game/book.h"
 #include "game/commands_list.h"
+#include "game/rule_set.h"
 #include "game/sgf.h"
 #include "neural/encoder.h"
 #include "pattern/mm_trainer.h"
@@ -216,7 +217,8 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
             }
         }
         try {
-            agent_->GetState() = Sgf::Get().FromFile(filename, movenum);
+            agent_->GetState() =
+                Sgf::Get().FromFile(filename, movenum, agent_->GetState().GetRuleSet());
             out << GtpSuccess("");
         } catch (const std::exception& e) {
             out << GtpFail(Format("invalid SGF file, cause %s.", e.what()));
@@ -1445,15 +1447,10 @@ bool GtpLoop::ParseOption(Splitter& spt, std::string& rep) {
             }
         } else if (name == "resign threshold") {
             param->resign_threshold = std::min(1.f, std::max(0.f, std::stof(value)));
-        } else if (name == "scoring rule") {
-            if (GetLowerString(value) == "territory") {
-                agent_->GetState().SetRule(kTerritory);
-            } else if (GetLowerString(value) == "area") {
-                agent_->GetState().SetRule(kArea);
-            } else {
-                rep = "invalid rule";
-                return false;
-            }
+        } else if (name == "rule") {
+            agent_->GetState().SetRuleSet(RuleSet::FromName(value));
+        } else if (name == "rule set") {
+            agent_->GetState().SetRuleSet(RuleSet::FromRuleSet(value));
         } else if (name == "threads") {
             agent_->SetThreads(std::stoi(value));
         } else if (name == "batch size") {

@@ -1,4 +1,5 @@
 #include "game/game_state.h"
+#include "game/rule_set.h"
 #include "game/types.h"
 #include "tests/unitest.h"
 
@@ -6,7 +7,7 @@
 // and both strings are caught in a ladder.
 UNITEST(Board, LadderMapKeepsBothTypesOfSharedPoint) {
     GameState state;
-    state.Reset(9, 7.5f, kArea);
+    state.Reset(9, 7.5f, RuleSet{});
     for (const auto move : {"b H9", "w J9", "w J7", "b H7"}) {
         EXPECT_TRUE(state.PlayTextMove(move));
     }

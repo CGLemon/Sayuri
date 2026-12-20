@@ -2,11 +2,13 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "game/game_state.h"
+#include "game/rule_set.h"
 
 class SgfNode {
 public:
@@ -19,6 +21,9 @@ public:
     SgfNode* GetChild(unsigned int index);
 
     GameState GetMainLineState(unsigned int movenum);
+
+    // The rule set of RU, if it is a name or a rule set that Sayuri writes.
+    std::optional<RuleSet> GetRuleSet() const;
 
 private:
     GameState& GetState();
@@ -59,8 +64,9 @@ class Sgf {
 public:
     static Sgf& Get();
 
-    // Get the main line state from the first game in the SGF file.
-    GameState FromFile(std::string filename, unsigned int movenum);
+    // Get the main line state from the first game in the SGF file. Without the RU of
+    // Sayuri, the state takes 'rule_set'.
+    GameState FromFile(std::string filename, unsigned int movenum, const RuleSet& rule_set);
 
     // Get the main line state from the SGF string.
     GameState FromString(std::string sgfstring, unsigned int movenum);

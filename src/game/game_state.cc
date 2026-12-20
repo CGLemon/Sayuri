@@ -13,10 +13,10 @@
 #include "utils/random.h"
 #include "utils/splitter.h"
 
-void GameState::Reset(const int boardsize, const float komi, const int scoring) {
+void GameState::Reset(const int boardsize, const float komi, const RuleSet& rule_set) {
     board_.Reset(boardsize);
     SetKomi(komi);
-    SetRule(scoring);
+    SetRuleSet(rule_set);
     ko_hash_history_.clear();
     game_history_.clear();
     append_moves_.clear();
@@ -30,22 +30,22 @@ void GameState::Reset(const int boardsize, const float komi, const int scoring) 
     handicap_ = 0;
     move_number_ = 0;
     last_comment_.clear();
-    territory_helper_ = std::vector<int>(GetNumIntersections(), kEmpty);
+    territory_helper_ = RegionMap{};
 }
 
 void GameState::SetBoardSize(const int boardsize) {
-    int scoring = GetScoringRule();
+    const auto rule_set = rule_set_;
     float komi = GetKomi();
 
-    Reset(boardsize, komi, scoring);
+    Reset(boardsize, komi, rule_set);
 }
 
 void GameState::ClearBoard() {
-    int scoring = GetScoringRule();
+    const auto rule_set = rule_set_;
     int boardsize = GetBoardSize();
     float komi = GetKomi();
 
-    Reset(boardsize, komi, scoring);
+    Reset(boardsize, komi, rule_set);
 }
 
 void GameState::PlayMoveFast(const int vtx, const int color) {
@@ -295,7 +295,7 @@ std::string GameState::GetStateString() const {
     out << "Komi: " << GetKomi() << ", ";
     out << "Board Size: " << GetBoardSize() << ", ";
     out << "Handicap: " << GetHandicap() << ", ";
-    out << "Rule: " << GetRuleString();
+    out << "Rule: " << rule_set_.ToString();
 
     out << "}" << std::endl;
     return out.str();
@@ -349,17 +349,12 @@ void GameState::SetHandicap(int handicap) {
     handicap_ = handicap;
 }
 
-void GameState::SetRule(const int scoring) {
-    if (scoring == kArea || scoring == kTerritory) {
-        scoring_rule_ = static_cast<ScoringRuleType>(scoring);
-        scoring_hash_ = Zobrist::KScoringRule[scoring];
-    } else {
-        LOGGING << "Only accept for Chinese or Japanese rules." << std::endl;
-    }
+void GameState::SetRuleSet(const RuleSet& rule_set) {
+    rule_set_ = rule_set;
 }
 
-void GameState::SetTerritoryHelper(const std::vector<int>& ownership) {
-    territory_helper_ = ownership;
+void GameState::SetTerritoryHelper(const RegionMap& cleanup_end) {
+    territory_helper_ = cleanup_end;
 }
 
 bool GameState::IsGameOver() const {
@@ -509,7 +504,11 @@ bool GameState::PlayHandicapStones(std::vector<int> movelist_vertex,
 std::vector<int> GameState::GetOwnership() const {
     auto res = std::vector<int>(GetNumIntersections(), kInvalid);
 
-    board_.ComputeScoreArea(res, scoring_rule_, territory_helper_);
+    if (const auto* cleanup_end = GetCleanupEnd()) {
+        board_.ComputeScoreArea(res, GetScoringRule(), cleanup_end->owner);
+    } else {
+        board_.ComputeScoreArea(res, kArea, std::vector<int>{});
+    }
 
     return res;
 }
@@ -646,15 +645,17 @@ void GameState::RemoveDeadStrings(std::vector<int>& dead_list) {
 }
 
 float GameState::GetFinalScore(const int color) const {
-    return GetFinalScore(color, territory_helper_);
+    const auto black_score =
+        ComputeScore(board_, rule_set_, GetCleanupEnd()).black_score - GetKomiWithPenalty();
+    return color == kBlack ? black_score : -black_score;
 }
 
-float GameState::GetFinalScore(const int color, const std::vector<int>& territory_helper) const {
-    float komi = GetKomiWithPenalty();
-    float black_score =
-        static_cast<float>(board_.ComputeScoreOnBoard(kBlack, scoring_rule_, territory_helper)) -
-        komi;
-    return color == kBlack ? black_score : -black_score;
+std::vector<float> GameState::GetScoringMap() const {
+    return ComputeScore(board_, rule_set_, GetCleanupEnd()).map;
+}
+
+const RegionMap* GameState::GetCleanupEnd() const {
+    return territory_helper_.owner.empty() ? nullptr : &territory_helper_;
 }
 
 int GameState::GetVertex(const int x, const int y) const {
@@ -694,7 +695,7 @@ int GameState::VertexToIndexIncludingPass(int vtx) const {
 }
 
 float GameState::GetPenalty() const {
-    return GetPenalty(scoring_rule_);
+    return GetPenalty(GetScoringRule());
 }
 
 float GameState::GetPenalty(int scoring_rule) const {
@@ -786,7 +787,7 @@ std::uint64_t GameState::GetKoHash() const {
 }
 
 std::uint64_t GameState::GetHash() const {
-    return board_.GetHash() ^ komi_hash_ ^ scoring_hash_;
+    return board_.GetHash() ^ komi_hash_ ^ rule_set_.GetHash();
 }
 
 std::uint64_t GameState::GetMoveHash(const int vtx, const int color) const {
@@ -828,7 +829,11 @@ std::vector<int> GameState::GetStringList(const int vtx) const {
 }
 
 int GameState::GetScoringRule() const {
-    return scoring_rule_;
+    return rule_set_.GetScoring();
+}
+
+const RuleSet& GameState::GetRuleSet() const {
+    return rule_set_;
 }
 
 std::vector<bool> GameState::GetStrictSafeArea() const {
@@ -838,7 +843,7 @@ std::vector<bool> GameState::GetStrictSafeArea() const {
 }
 
 std::uint64_t GameState::ComputeSymmetryHash(const int symm) const {
-    return board_.ComputeSymmetryHash(board_.GetKoMove(), symm) ^ komi_hash_ ^ scoring_hash_;
+    return board_.ComputeSymmetryHash(board_.GetKoMove(), symm) ^ komi_hash_ ^ rule_set_.GetHash();
 }
 
 std::uint64_t GameState::ComputeSymmetryKoHash(const int symm) const {
@@ -868,7 +873,7 @@ void GameState::PushComment() {
 }
 
 float GameState::GetWave() const {
-    if (scoring_rule_ == kTerritory) {
+    if (GetScoringRule() == kTerritory || rule_set_.HasBoundaryTax()) {
         return 0.f;
     }
 
@@ -903,16 +908,6 @@ float GameState::GetWave() const {
         wave = delta - 2.f;
     }
     return wave;
-}
-
-std::string GameState::GetRuleString() const {
-    if (scoring_rule_ == kArea) {
-        return "chinese";
-    }
-    if (scoring_rule_ == kTerritory) {
-        return "japanese";
-    }
-    return "unknown";
 }
 
 bool GameState::IsNeighborColor(const int vtx, const int color) const {

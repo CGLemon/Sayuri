@@ -1,0 +1,245 @@
+#include "game/rule_set.h"
+
+#include <algorithm>
+#include <iterator>
+#include <stdexcept>
+
+#include "game/zobrist.h"
+
+namespace {
+
+struct NamedRuleSet {
+    const char* name;
+    const char* rule_set;
+};
+
+constexpr NamedRuleSet kNamedRuleSets[] = {
+    {"chinese", "scoring=area"},
+    {"japanese", "scoring=territory,tax=seki"},
+    {"stone-scoring", "scoring=area,tax=seki+group"},
+    {"sunjang", "scoring=area,tax=seki+boundary"},
+};
+
+// In the order of RuleSet::GetTaxes().
+constexpr const char* kTaxNames[] = {"seki", "group", "boundary"};
+constexpr unsigned kNumTaxCombinations = 1u << std::size(kTaxNames);
+
+// Every value a rule set allows for each key: one value each, unless "any" expands it.
+struct Pattern {
+    std::vector<ScoringRuleType> scorings;
+    std::vector<unsigned> taxes{0}; // bit i is kTaxNames[i]
+};
+
+const char* FindNamedRuleSet(const std::string& name) {
+    for (const auto& named : kNamedRuleSets) {
+        if (name == named.name) {
+            return named.rule_set;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<std::string> Split(const std::string& text, const char delimiter) {
+    auto out = std::vector<std::string>{};
+    auto begin = std::size_t{0};
+    while (true) {
+        const auto end = text.find(delimiter, begin);
+        out.emplace_back(text.substr(begin, end - begin));
+        if (end == std::string::npos) {
+            return out;
+        }
+        begin = end + 1;
+    }
+}
+
+std::invalid_argument FormatError(const std::string& text, const std::string& problem) {
+    return std::invalid_argument(problem + " in the rule set '" + text + "'");
+}
+
+std::vector<ScoringRuleType>
+ParseScoring(const std::string& text, const std::string& value, const bool allow_any) {
+    if (value == "area") {
+        return {kArea};
+    }
+    if (value == "territory") {
+        return {kTerritory};
+    }
+    if (allow_any && value == "any") {
+        return {kArea, kTerritory};
+    }
+    throw FormatError(text, "unknown scoring '" + value + "'");
+}
+
+std::vector<unsigned>
+ParseTaxes(const std::string& text, const std::string& value, const bool allow_any) {
+    if (allow_any && value == "any") {
+        auto out = std::vector<unsigned>{};
+        for (unsigned taxes = 0; taxes < kNumTaxCombinations; ++taxes) {
+            out.emplace_back(taxes);
+        }
+        return out;
+    }
+    unsigned taxes = 0;
+    for (const auto& name : Split(value, '+')) {
+        const auto it = std::find(std::begin(kTaxNames), std::end(kTaxNames), name);
+        if (it == std::end(kTaxNames)) {
+            throw FormatError(text, "unknown tax '" + name + "'");
+        }
+        const auto bit = 1u << std::distance(std::begin(kTaxNames), it);
+        if (taxes & bit) {
+            throw FormatError(text, "duplicate tax '" + name + "'");
+        }
+        taxes |= bit;
+    }
+    return {taxes};
+}
+
+Pattern ParsePattern(const std::string& text, const bool allow_any) {
+    if (text.empty()) {
+        throw std::invalid_argument("the rule set is empty");
+    }
+    auto pattern = Pattern{};
+    auto has_tax = false;
+
+    for (const auto& field : Split(text, ',')) {
+        const auto equal = field.find('=');
+        if (equal == std::string::npos) {
+            throw FormatError(text, "the field '" + field + "' has no '='");
+        }
+        const auto key = field.substr(0, equal);
+        const auto value = field.substr(equal + 1);
+        if (value.empty()) {
+            throw FormatError(text, "the key '" + key + "' has no value");
+        }
+
+        if (key == "scoring") {
+            if (!pattern.scorings.empty()) {
+                throw FormatError(text, "duplicate key 'scoring'");
+            }
+            pattern.scorings = ParseScoring(text, value, allow_any);
+        } else if (key == "tax") {
+            if (has_tax) {
+                throw FormatError(text, "duplicate key 'tax'");
+            }
+            has_tax = true;
+            pattern.taxes = ParseTaxes(text, value, allow_any);
+        } else {
+            throw FormatError(text, "unknown key '" + key + "'");
+        }
+    }
+    if (pattern.scorings.empty()) {
+        throw FormatError(text, "missing the key 'scoring'");
+    }
+    return pattern;
+}
+
+} // namespace
+
+RuleSet::RuleSet(const ScoringRuleType scoring, const unsigned taxes)
+    : scoring_(scoring), tax_seki_(taxes & 1u), tax_group_(taxes & 2u), tax_boundary_(taxes & 4u) {
+    Validate();
+}
+
+RuleSet RuleSet::FromName(const std::string& name) {
+    if (const auto* rule_set = FindNamedRuleSet(name)) {
+        return FromRuleSet(rule_set);
+    }
+    throw std::invalid_argument("unknown rule name '" + name + "'");
+}
+
+RuleSet RuleSet::FromRuleSet(const std::string& rule_set) {
+    const auto pattern = ParsePattern(rule_set, false);
+    return RuleSet(pattern.scorings.front(), pattern.taxes.front());
+}
+
+RuleSet RuleSet::FromText(const std::string& text) {
+    if (const auto* rule_set = FindNamedRuleSet(text)) {
+        return FromRuleSet(rule_set);
+    }
+    return FromRuleSet(text);
+}
+
+std::vector<RuleSet> RuleSet::Expand(const std::string& pattern) {
+    const auto parsed = ParsePattern(pattern, true);
+    auto out = std::vector<RuleSet>{};
+
+    for (const auto scoring : parsed.scorings) {
+        for (const auto taxes : parsed.taxes) {
+            try {
+                out.emplace_back(RuleSet(scoring, taxes));
+            } catch (const std::invalid_argument&) {
+            }
+        }
+    }
+    if (out.empty()) {
+        throw std::invalid_argument("no legal rule set in '" + pattern + "'");
+    }
+    return out;
+}
+
+RuleSet RuleSet::WithScoring(const ScoringRuleType scoring) const {
+    auto out = *this;
+    out.scoring_ = scoring;
+    out.Validate();
+    return out;
+}
+
+ScoringRuleType RuleSet::GetScoring() const {
+    return scoring_;
+}
+
+bool RuleSet::HasSekiTax() const {
+    return tax_seki_;
+}
+
+bool RuleSet::HasGroupTax() const {
+    return tax_group_;
+}
+
+bool RuleSet::HasBoundaryTax() const {
+    return tax_boundary_;
+}
+
+std::string RuleSet::ToString() const {
+    for (const auto& named : kNamedRuleSets) {
+        if (*this == FromRuleSet(named.rule_set)) {
+            return named.name;
+        }
+    }
+    auto out = std::string{"scoring="} + (scoring_ == kArea ? "area" : "territory");
+    const auto taxes = GetTaxes();
+    const auto* separator = ",tax=";
+    for (std::size_t i = 0; i < taxes.size(); ++i) {
+        if (taxes[i]) {
+            out += separator;
+            out += kTaxNames[i];
+            separator = "+";
+        }
+    }
+    return out;
+}
+
+std::uint64_t RuleSet::GetHash() const {
+    auto hash = Zobrist::KScoringRule[scoring_];
+    const auto taxes = GetTaxes();
+    for (std::size_t i = 0; i < taxes.size(); ++i) {
+        if (taxes[i]) {
+            hash ^= Zobrist::kTax[i];
+        }
+    }
+    return hash;
+}
+
+bool RuleSet::operator==(const RuleSet& other) const {
+    return scoring_ == other.scoring_ && GetTaxes() == other.GetTaxes();
+}
+
+std::array<bool, 3> RuleSet::GetTaxes() const {
+    return {tax_seki_, tax_group_, tax_boundary_};
+}
+
+void RuleSet::Validate() const {
+    if (scoring_ == kTerritory && tax_boundary_) {
+        throw std::invalid_argument("scoring=territory cannot take the boundary tax");
+    }
+}

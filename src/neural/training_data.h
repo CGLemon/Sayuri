@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "game/rule_set.h"
+
 struct TrainingData {
     int board_size;
     float komi;
@@ -29,7 +31,7 @@ struct TrainingData {
     float q_stddev, score_stddev;
 
     float kld;
-    float rule;
+    RuleSet rule_set;
     float wave;
 
     int accum_resign_cnt;

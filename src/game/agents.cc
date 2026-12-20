@@ -6,6 +6,7 @@
 
 #include "game/book.h"
 #include "game/game_state.h"
+#include "game/rule_set.h"
 #include "mcts/parameters.h"
 #include "mcts/search.h"
 #include "pattern/gammas_dict.h"
@@ -15,9 +16,11 @@
 
 AgentContext::AgentContext(Network* n) {
     state = std::make_unique<GameState>();
+    const auto rule = IsOptionDefault("rule_set") ? GetOption<std::string>("rule")
+                                                  : GetOption<std::string>("rule_set");
     state->Reset(GetOption<int>("default_boardsize"),
                  GetOption<float>("default_komi"),
-                 GetOption<int>("scoring_rule"));
+                 RuleSet::FromText(rule));
     network = n;
     search = std::make_unique<Search>(*state, *network);
 }
