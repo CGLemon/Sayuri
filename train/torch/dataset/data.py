@@ -71,12 +71,8 @@ class Data():
         self.aux_prob  = numpy_symmetry_prob(symm, self.aux_prob)
 
     def load_from_stream(self, stream):
-        # The load_from_stream() takes the next data entry of the stream. At this stage,
-        # only the minimal required information is read (e.g., version and KLD). The
-        # version is used to verify whether the data format is supported, while KLD is
-        # required for policy surprise sampler. Since the data may be discarded in later
-        # stages, fully parsing all fields at this point would introduce unnecessary
-        # performance overhead. Therefore, full parsing is deferred to a later stage.
+        # Only the KLD is read here, for the policy surprise sampler. The sampler may
+        # discard the data, so the full parse is deferred to parse().
 
         if self.status == self.STATE_READY:
             raise Exception("Data is already processed and ready, reloading is not allowed.")

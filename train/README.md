@@ -21,7 +21,7 @@ Each file holds the arrays below. N is the number of records and A is the number
 | --- | --- | --- | --- |
 | `version` | int32 | `[]` | The data version, 2. |
 | `planes` | uint8 | `[N, 37, ceil(A/8)]` | The binary input planes, each packed in the bit order of `numpy.packbits`. The last 6 input planes are rebuilt from `globals` when reading. |
-| `globals` | float32 | `[N, 10]` | Board size, komi with the penalty, scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group`, `tax_boundary`, the button is not taken yet and `capture`. The last five are 0 for now. |
+| `globals` | float32 | `[N, 10]` | Board size, komi with the penalty (not flipped for the side to move), scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group`, `tax_boundary`, the button is not taken yet and `capture`. The last five are 0 for now. |
 | `policy` | float32 | `[N, 2, A+1]` | The policy of this move and of the next move, pass last. |
 | `ownership` | int8 | `[N, A]` | The final ownership from the side to move: 1, 0 or -1. |
 | `scoring` | int8 | `[N, A]` | The final scoring map from the side to move, times 120. It equals 120 times `ownership` for now. |

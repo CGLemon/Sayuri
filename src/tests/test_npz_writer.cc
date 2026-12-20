@@ -22,7 +22,7 @@ struct ZipEntry {
     std::string data; // uncompressed
 };
 
-std::uint32_t ReadLe(const std::string& buf, std::size_t pos, int bytes) {
+std::uint32_t ReadLe(const std::string& buf, const std::size_t pos, const int bytes) {
     if (pos + bytes > buf.size()) {
         throw std::runtime_error{"read past the end of the archive"};
     }
@@ -33,7 +33,7 @@ std::uint32_t ReadLe(const std::string& buf, std::size_t pos, int bytes) {
     return value;
 }
 
-std::string Inflate(const std::string& compressed, std::size_t size) {
+std::string Inflate(const std::string& compressed, const std::size_t size) {
 #ifdef USE_ZLIB
     auto out = std::string(size, '\0');
     auto stream = z_stream{};
@@ -99,13 +99,16 @@ std::map<std::string, ZipEntry> ReadZip(const std::string& filename) {
     return entries;
 }
 
-std::string TempNpzPath(const std::string& name) {
-    return (std::filesystem::temp_directory_path() / ("sayuri_test_" + name + ".npz")).string();
+std::map<std::string, ZipEntry> SaveAndReadZip(const NpzWriter& writer, const std::string& name) {
+    const auto filename =
+        (std::filesystem::temp_directory_path() / ("sayuri_test_" + name + ".npz")).string();
+    EXPECT_TRUE(writer.Save(filename));
+    const auto entries = ReadZip(filename);
+    std::filesystem::remove(filename);
+    return entries;
 }
 
-// The expected bytes follow the npy 1.0 format: magic, version, header length,
-// then the header dict padded with spaces to a multiple of 64 bytes.
-std::string NpyBytes(const std::string& dict, int padding, const std::string& data) {
+std::string NpyBytes(const std::string& dict, const int padding, const std::string& data) {
     const auto header_len = static_cast<int>(dict.size()) + padding + 1;
     auto out = std::string{"\x93NUMPY\x01\x00", 8};
     out += static_cast<char>(header_len & 0xff);
@@ -116,13 +119,10 @@ std::string NpyBytes(const std::string& dict, int padding, const std::string& da
 } // namespace
 
 UNITEST(NpzWriter, SavedEntryIsNpyArray) {
-    const auto filename = TempNpzPath("int8");
     auto writer = NpzWriter{};
     writer.Add<std::int8_t>("a", {3}, {1, -1, 0});
-    EXPECT_TRUE(writer.Save(filename));
 
-    const auto entries = ReadZip(filename);
-    std::filesystem::remove(filename);
+    const auto entries = SaveAndReadZip(writer, "int8");
     EXPECT_EQ(entries.size(), 1u);
     EXPECT_EQ(entries.at("a.npy").data,
               NpyBytes("{'descr': '|i1', 'fortran_order': False, 'shape': (3,), }",
@@ -131,27 +131,21 @@ UNITEST(NpzWriter, SavedEntryIsNpyArray) {
 }
 
 UNITEST(NpzWriter, CrcMatchesKnownValue) {
-    const auto filename = TempNpzPath("crc");
     auto writer = NpzWriter{};
     writer.Add<std::int8_t>("a", {3}, {1, -1, 0});
-    EXPECT_TRUE(writer.Save(filename));
 
-    const auto entries = ReadZip(filename);
-    std::filesystem::remove(filename);
+    const auto entries = SaveAndReadZip(writer, "crc");
     // Computed by zlib.crc32 of Python on the npy bytes above.
     EXPECT_EQ(entries.at("a.npy").crc, 0x560c5f84u);
 }
 
 UNITEST(NpzWriter, HeaderDescribesTypeAndShape) {
-    const auto filename = TempNpzPath("types");
     auto writer = NpzWriter{};
     writer.Add<float>("f", {2, 3}, {1.0f, -2.5f, 0.0f, 0.5f, 3.0f, -1.0f});
     writer.Add<std::int32_t>("v", {}, {2});
     writer.Add<std::uint8_t>("u", {2}, {0, 255});
-    EXPECT_TRUE(writer.Save(filename));
 
-    const auto entries = ReadZip(filename);
-    std::filesystem::remove(filename);
+    const auto entries = SaveAndReadZip(writer, "types");
     EXPECT_EQ(entries.size(), 3u);
     EXPECT_EQ(entries.at("f.npy").data,
               NpyBytes("{'descr': '<f4', 'fortran_order': False, 'shape': (2, 3), }",
@@ -170,13 +164,10 @@ UNITEST(NpzWriter, HeaderDescribesTypeAndShape) {
 }
 
 UNITEST(NpzWriter, DeflatesOnlyWithZlib) {
-    const auto filename = TempNpzPath("method");
     auto writer = NpzWriter{};
     writer.Add<float>("zeros", {1000}, std::vector<float>(1000, 0.0f));
-    EXPECT_TRUE(writer.Save(filename));
 
-    const auto entries = ReadZip(filename);
-    std::filesystem::remove(filename);
+    const auto entries = SaveAndReadZip(writer, "method");
     const auto& entry = entries.at("zeros.npy");
 #ifdef USE_ZLIB
     EXPECT_EQ(entry.method, 8);

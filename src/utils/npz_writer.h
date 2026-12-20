@@ -4,8 +4,7 @@
 #include <string>
 #include <vector>
 
-// Writes the .npz archive of numpy. There is no zip64, so the file must stay
-// under 4 GiB.
+// There is no zip64, so the file must stay under 4 GiB.
 class NpzWriter {
 public:
     // T: std::int8_t, std::uint8_t, std::int32_t or float.

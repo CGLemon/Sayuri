@@ -115,7 +115,7 @@ bool SelfPlayPipe::SaveSgf(std::string& sgfstring) {
 
 bool SelfPlayPipe::SaveChunk(const int out_id, float vdata_prob, std::vector<TrainingData>& chunk) {
     const auto SaveFile = [](const std::string& out_name, const std::vector<TrainingData>& data) {
-        const bool is_saved = SaveTrainingData(out_name, data);
+        const auto is_saved = SaveTrainingData(out_name, data);
         if (!is_saved) {
             LOGGING << "Fail to create the file: " << out_name << '!' << std::endl;
         }

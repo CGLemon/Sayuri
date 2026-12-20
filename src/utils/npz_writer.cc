@@ -15,6 +15,9 @@
 
 namespace {
 
+constexpr std::uint32_t kStored = 0;
+constexpr std::uint32_t kDeflated = 8;
+
 template <typename T> const char* NpyDescr();
 template <> const char* NpyDescr<std::int8_t>() {
     return "|i1";
@@ -29,7 +32,7 @@ template <> const char* NpyDescr<float>() {
     return "<f4";
 }
 
-void PutLe(std::string& out, std::uint32_t value, int bytes) {
+void PutLe(std::string& out, const std::uint32_t value, const int bytes) {
     for (int i = 0; i < bytes; ++i) {
         out += static_cast<char>((value >> (8 * i)) & 0xff);
     }
@@ -70,11 +73,11 @@ std::pair<std::uint32_t, std::string> Compress(const std::string& data) {
         out.resize(stream.total_out);
         deflateEnd(&stream);
         if (ret == Z_STREAM_END) {
-            return {8, std::move(out)};
+            return {kDeflated, std::move(out)};
         }
     }
 #endif
-    return {0, data};
+    return {kStored, data};
 }
 
 std::string ShapeTuple(const std::vector<std::size_t>& shape) {
@@ -121,8 +124,11 @@ void NpzWriter::Add(const std::string& name,
 }
 
 bool NpzWriter::Save(const std::string& filename) const {
-    constexpr std::uint32_t kVersion = 20;           // zip 2.0
+    constexpr std::uint32_t kZipVersion = 20;
     constexpr std::uint32_t kDosDate = (1 << 5) | 1; // 1980-01-01
+    constexpr std::uint32_t kLocalHeaderSignature = 0x04034b50;
+    constexpr std::uint32_t kCentralHeaderSignature = 0x02014b50;
+    constexpr std::uint32_t kEndOfCentralDirectorySignature = 0x06054b50;
 
     auto archive = std::string{};
     auto central = std::string{};
@@ -132,7 +138,7 @@ bool NpzWriter::Save(const std::string& filename) const {
 
         // The fields shared by the local header and the central directory.
         auto fields = std::string{};
-        PutLe(fields, kVersion, 2);
+        PutLe(fields, kZipVersion, 2);
         PutLe(fields, 0, 2); // flags
         PutLe(fields, method, 2);
         PutLe(fields, 0, 2); // time
@@ -143,8 +149,8 @@ bool NpzWriter::Save(const std::string& filename) const {
         PutLe(fields, entry.name.size(), 2);
         PutLe(fields, 0, 2); // extra field length
 
-        PutLe(central, 0x02014b50, 4);
-        PutLe(central, kVersion, 2);
+        PutLe(central, kCentralHeaderSignature, 4);
+        PutLe(central, kZipVersion, 2);
         central += fields;
         PutLe(central, 0, 2); // comment length
         PutLe(central, 0, 2); // disk number
@@ -153,7 +159,7 @@ bool NpzWriter::Save(const std::string& filename) const {
         PutLe(central, archive.size(), 4);
         central += entry.name;
 
-        PutLe(archive, 0x04034b50, 4);
+        PutLe(archive, kLocalHeaderSignature, 4);
         archive += fields;
         archive += entry.name;
         archive += payload;
@@ -161,7 +167,7 @@ bool NpzWriter::Save(const std::string& filename) const {
 
     const auto central_offset = archive.size();
     archive += central;
-    PutLe(archive, 0x06054b50, 4);
+    PutLe(archive, kEndOfCentralDirectorySignature, 4);
     PutLe(archive, 0, 2); // disk number
     PutLe(archive, 0, 2); // disk with the central directory
     PutLe(archive, entries_.size(), 2);
