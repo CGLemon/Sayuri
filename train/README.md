@@ -9,7 +9,7 @@ Once your data is ready, execute the training script
 
     $ python3 torch/train.py -j sl-setting.json
 
-The total number of chunks in the names of the checkpoint and weights files is the number of files in ```TrainDirectory``` plus ```AddToTotalChunks``` in the ```Train``` block (0 by default). After deleting old data, set ```AddToTotalChunks``` to the number of deleted files so that the total does not go down.
+The total number of chunks in the names of the checkpoint and weights files is the number of npz files in ```TrainDirectory``` plus ```AddToTotalChunks``` in the ```Train``` block (0 by default). After deleting old data, set ```AddToTotalChunks``` to the number of deleted npz files so that the total does not go down.
 
 ## Training Data
 

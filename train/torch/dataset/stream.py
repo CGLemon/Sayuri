@@ -4,17 +4,19 @@ import random, math, os, glob, sys
 
 from .data import Data, DataStream
 
+DATA_FILE_SUFFIX = ".npz"
+
 def stdout_write(val):
     sys.stdout.write(val)
     sys.stdout.flush()
 
-def gather_filenames(root, num_chunks=None, sort_key_fn=None):
+def gather_filenames(root, num_chunks=None, sort_key_fn=None, suffix=None):
     def gather_recursive_files(root):
         l = list()
         for name in glob.glob(os.path.join(root, "*")):
             if os.path.isdir(name):
                 l.extend(gather_recursive_files(name))
-            else:
+            elif suffix is None or name.endswith(suffix):
                 l.append(name)
         return l
     chunks = gather_recursive_files(root)

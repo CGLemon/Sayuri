@@ -17,6 +17,7 @@ from optim.param_groups import (
 )
 from dataset.lazy_loader import LazyLoader, LoaderFlag
 from dataset.stream import (
+    DATA_FILE_SUFFIX,
     gather_filenames,
     StreamLoader,
     StreamParser,
@@ -274,7 +275,7 @@ class TrainingPipe():
         self._stream_parser = StreamParser(self.down_sample_rate, self.policy_surprise_factor)
         self._batch_gen = BatchGenerator(self.cfg.boardsize, self.cfg.input_channels)
 
-        self.num_all_chunks = len(gather_filenames(self.train_dir)) + self.add_to_total_chunks
+        self.num_all_chunks = len(gather_filenames(self.train_dir, suffix=DATA_FILE_SUFFIX)) + self.add_to_total_chunks
         if not self.chunks_increasing_c is None:
             # Compute the best window size for self-play learning. The formula is based on
             # "Accelerating Self-Play Learning in Go". Please see the formula here,
@@ -290,7 +291,7 @@ class TrainingPipe():
                 if self.num_chunks is None else min(self.num_all_chunks, self.num_chunks)
             self.num_chunks = min(num_chunks_upper, num_chunks_for_window)
         sort_fn = os.path.getmtime
-        chunks = gather_filenames(self.train_dir, self.num_chunks, sort_fn)
+        chunks = gather_filenames(self.train_dir, self.num_chunks, sort_fn, suffix=DATA_FILE_SUFFIX)
 
         stdout_write("Load the last {} chunks from all {} chunks...\n".format(len(chunks), self.num_all_chunks))
 
@@ -311,7 +312,7 @@ class TrainingPipe():
         if self.validation_dir and os.path.isdir(self.validation_dir):
             self.validation_flag = LoaderFlag()
             self.validation_lazy_loader = LazyLoader(
-                filenames = gather_filenames(self.validation_dir, len(chunks), sort_fn),
+                filenames = gather_filenames(self.validation_dir, len(chunks), sort_fn, suffix=DATA_FILE_SUFFIX),
                 stream_loader = self._stream_loader,
                 stream_parser = self._stream_parser,
                 batch_generator = self._batch_gen,
