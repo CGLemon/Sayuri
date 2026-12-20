@@ -249,17 +249,13 @@ void Encoder::FillLadder(const Board* board, std::vector<float>::iterator ladder
     const auto num_intersections = board->GetNumIntersections();
     const auto ladders = board->GetLadderMap();
 
-    for (int index = 0; index < num_intersections; ++index) {
-        auto ladder = ladders[index];
+    const LadderType plane_types[] = {kLadderDeath, kLadderEscapable, kLadderAtari, kLadderTake};
 
-        if (ladder == kLadderDeath) {
-            ladder_it[index + 0 * num_intersections] = static_cast<float>(true);
-        } else if (ladder == kLadderEscapable) {
-            ladder_it[index + 1 * num_intersections] = static_cast<float>(true);
-        } else if (ladder == kLadderAtari) {
-            ladder_it[index + 2 * num_intersections] = static_cast<float>(true);
-        } else if (ladder == kLadderTake) {
-            ladder_it[index + 3 * num_intersections] = static_cast<float>(true);
+    for (int index = 0; index < num_intersections; ++index) {
+        for (int p = 0; p < 4; ++p) {
+            if (ladders[index] & (1u << plane_types[p])) {
+                ladder_it[index + p * num_intersections] = static_cast<float>(true);
+            }
         }
     }
 }

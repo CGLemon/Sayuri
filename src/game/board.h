@@ -186,12 +186,13 @@ public:
     // Compute black area and white area.
     void ComputeReachArea(std::vector<int>& result) const;
 
-    // Get the ladder type map.
+    // Get the ladder type map. Each point holds the bit 1u << type of every ladder
+    // type it has, because a point shared by two ladder strings can have two types.
     // LadderType::kLadderDeath means that the ladder string is already death.
     // LadderType::kLadderEscapable means that the ladder string has a chance to escape.
     // LadderType::kLadderTake means that someone can take the opponent's ladder strings.
     // LadderType::kLadderAtari means that someone can atari opponent's ladder string.
-    std::vector<LadderType> GetLadderMap() const;
+    std::vector<std::uint32_t> GetLadderMap() const;
 
     // Compute all safe area which both players don't need to play the move. Mark
     // all empty points seki if 'mark_seki' is true.

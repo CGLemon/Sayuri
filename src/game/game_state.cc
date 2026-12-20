@@ -1,5 +1,6 @@
 #include "game/game_state.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 
@@ -330,7 +331,8 @@ void GameState::SetKomi(float komi) {
     komi_negative_ = negative;
     komi_integer_ = integer_part;
 
-    komi_hash_ = Zobrist::kKomi[komi_integer_];
+    komi_hash_ =
+        Zobrist::kKomi[std::min(komi_integer_, static_cast<int>(Zobrist::kKomi.size()) - 1)];
     if (komi_negative_) {
         komi_hash_ ^= Zobrist::kNegativeKomi;
     }

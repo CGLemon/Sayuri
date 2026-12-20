@@ -76,7 +76,6 @@ enum LadderType {
     kLadderEscapable,
     kLadderAtari,
     kLadderTake,
-    kNotLadder,
 };
 
 enum ScoringRuleType : std::uint8_t { kArea = 0, kTerritory = 1 };

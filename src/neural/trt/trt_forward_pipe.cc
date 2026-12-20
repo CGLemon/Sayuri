@@ -1550,7 +1550,8 @@ void TrtForwardPipe::TrtEngine::FillOutputs(const std::vector<float>& batch_prob
                 output_result.probabilities[idx] = batch_prob[pol_index];
                 output_result.ownership[idx] = batch_ownership[own_index];
             }
-            output_result.pass_probability = batch_prob_pass[b * pass_probability_outputs];
+            output_result.pass_probability =
+                batch_prob_pass[b * pass_probability_outputs + static_cast<int>(input.offset)];
 
             output_result.wdl[0] = batch_value_misc[b * value_misc_outputs + 0];
             output_result.wdl[1] = batch_value_misc[b * value_misc_outputs + 1];

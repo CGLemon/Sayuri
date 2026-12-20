@@ -1615,8 +1615,8 @@ void Board::ComputeScoreArea(std::vector<int>& result,
     }
 }
 
-std::vector<LadderType> Board::GetLadderMap() const {
-    auto result = std::vector<LadderType>(num_intersections_, LadderType::kNotLadder);
+std::vector<std::uint32_t> Board::GetLadderMap() const {
+    auto result = std::vector<std::uint32_t>(num_intersections_, 0);
     auto ladder = std::vector<int>{};
     auto not_ladder = std::vector<int>{};
 
@@ -1664,10 +1664,10 @@ std::vector<LadderType> Board::GetLadderMap() const {
             assert(libs == 1 || libs == 2);
             if (libs == 1) {
                 // The ladder string is already death.
-                result[idx] = LadderType::kLadderDeath;
+                result[idx] |= 1u << LadderType::kLadderDeath;
             } else {
                 // The ladder string has a chance to escape.
-                result[idx] = LadderType::kLadderEscapable;
+                result[idx] |= 1u << LadderType::kLadderEscapable;
             }
 
             if (first_found) {
@@ -1677,10 +1677,10 @@ std::vector<LadderType> Board::GetLadderMap() const {
                     const auto aidx = GetIndex(ax, ay);
                     if (libs == 1) {
                         // Someone can capture this ladder string.
-                        result[aidx] = LadderType::kLadderTake;
+                        result[aidx] |= 1u << LadderType::kLadderTake;
                     } else {
                         // Someone can atari this ladder string.
-                        result[aidx] = LadderType::kLadderAtari;
+                        result[aidx] |= 1u << LadderType::kLadderAtari;
                     }
                 }
             }
