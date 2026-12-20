@@ -1,5 +1,3 @@
-#include <cstdint>
-
 #include "game/game_state.h"
 #include "game/types.h"
 #include "tests/unitest.h"
@@ -17,6 +15,6 @@ UNITEST(Board, LadderMapKeepsBothTypesOfSharedPoint) {
     const auto shared = ladders[state.board_.VertexToIndex(state.TextToVertex("J8"))];
     const auto other = ladders[state.board_.VertexToIndex(state.TextToVertex("J6"))];
 
-    EXPECT_EQ(shared, (1u << kLadderTake) | (1u << kLadderAtari));
-    EXPECT_EQ(other, 1u << kLadderAtari);
+    EXPECT_EQ(shared, LadderBit(kLadderTake) | LadderBit(kLadderAtari));
+    EXPECT_EQ(other, LadderBit(kLadderAtari));
 }

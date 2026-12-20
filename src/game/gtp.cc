@@ -1097,16 +1097,16 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
             float map_color = 0.f;
 
             // Only an empty point can have two types, atari and take, which add up to 0.6.
-            if (result[idx] & (1u << LadderType::kLadderAtari)) {
+            if (result[idx] & LadderBit(LadderType::kLadderAtari)) {
                 map_color += 0.2f;
             }
-            if (result[idx] & (1u << LadderType::kLadderTake)) {
+            if (result[idx] & LadderBit(LadderType::kLadderTake)) {
                 map_color += 0.4f;
             }
-            if (result[idx] & (1u << LadderType::kLadderEscapable)) {
+            if (result[idx] & LadderBit(LadderType::kLadderEscapable)) {
                 map_color += 0.8f;
             }
-            if (result[idx] & (1u << LadderType::kLadderDeath)) {
+            if (result[idx] & LadderBit(LadderType::kLadderDeath)) {
                 map_color += 1.0f;
             }
             ladder_map << GoguiColor(map_color, agent_->GetState().VertexToText(vtx));

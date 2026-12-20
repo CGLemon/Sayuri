@@ -1664,10 +1664,10 @@ std::vector<std::uint32_t> Board::GetLadderMap() const {
             assert(libs == 1 || libs == 2);
             if (libs == 1) {
                 // The ladder string is already death.
-                result[idx] |= 1u << LadderType::kLadderDeath;
+                result[idx] |= LadderBit(LadderType::kLadderDeath);
             } else {
                 // The ladder string has a chance to escape.
-                result[idx] |= 1u << LadderType::kLadderEscapable;
+                result[idx] |= LadderBit(LadderType::kLadderEscapable);
             }
 
             if (first_found) {
@@ -1677,10 +1677,10 @@ std::vector<std::uint32_t> Board::GetLadderMap() const {
                     const auto aidx = GetIndex(ax, ay);
                     if (libs == 1) {
                         // Someone can capture this ladder string.
-                        result[aidx] |= 1u << LadderType::kLadderTake;
+                        result[aidx] |= LadderBit(LadderType::kLadderTake);
                     } else {
                         // Someone can atari this ladder string.
-                        result[aidx] |= 1u << LadderType::kLadderAtari;
+                        result[aidx] |= LadderBit(LadderType::kLadderAtari);
                     }
                 }
             }

@@ -186,8 +186,8 @@ public:
     // Compute black area and white area.
     void ComputeReachArea(std::vector<int>& result) const;
 
-    // Get the ladder type map. Each point holds the bit 1u << type of every ladder
-    // type it has, because a point shared by two ladder strings can have two types.
+    // Get the ladder type map. Each point holds the LadderBit() of every ladder type
+    // it has, because a point shared by two ladder strings can have two types.
     // LadderType::kLadderDeath means that the ladder string is already death.
     // LadderType::kLadderEscapable means that the ladder string has a chance to escape.
     // LadderType::kLadderTake means that someone can take the opponent's ladder strings.

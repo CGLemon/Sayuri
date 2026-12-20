@@ -78,6 +78,11 @@ enum LadderType {
     kLadderTake,
 };
 
+// The bit of a ladder type in Board::GetLadderMap().
+constexpr std::uint32_t LadderBit(const LadderType type) {
+    return 1u << type;
+}
+
 enum ScoringRuleType : std::uint8_t { kArea = 0, kTerritory = 1 };
 
 static constexpr int KLibertiesReset = 16384;
