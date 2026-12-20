@@ -70,7 +70,7 @@ The selfplay-setting.json file defines the key parameters for the neural network
                                      # for reinforcement learning.
         ],
 
-        "TrainDirectory": "selfplay/data",
+        "TrainDirectory": "selfplay/tdata",
         "StorePath": "workspace"
     }
 }

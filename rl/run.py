@@ -1,4 +1,4 @@
-import argparse, os, shlex, shutil, signal, subprocess, sys, threading, time
+import argparse, glob, os, shlex, shutil, signal, subprocess, sys, threading, time
 
 REPO_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE_PATH = os.path.join(REPO_PATH, "build", "sayuri")
@@ -8,11 +8,11 @@ SELFPLAY_DIR = "selfplay"
 WEIGHTS_DIR = "weights"
 LOGS_DIR = "logs"
 
-def get_time_str():
-    return time.strftime("%Y-%m-%d %H:%M:%S")
+def add_time(val):
+    return "[{}] {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), val)
 
 def stdout_write(val):
-    sys.stdout.write("[{}] {}\n".format(get_time_str(), val))
+    sys.stdout.write(add_time(val))
     sys.stdout.flush()
 
 class Worker:
@@ -28,17 +28,19 @@ class Worker:
     def terminate(self):
         with self._lock:
             self._terminated = True
-            if self._process is not None:
-                # Like Ctrl+C, SIGINT lets train.py exit normally and stop its loader processes, which
-                # SIGTERM would leave running.
-                self._process.send_signal(signal.SIGINT)
+            process = self._process
+        if process is not None:
+            # Like Ctrl+C, SIGINT lets train.py exit normally and stop its loader processes, which
+            # SIGTERM would leave running.
+            process.send_signal(signal.SIGINT)
+            process.wait()
 
     def _run_process(self, cmd, env=None):
         with open(os.path.join(LOGS_DIR, "{}.log".format(self.name)), "a") as log_file:
             with self._lock:
                 if self._terminated:
                     return
-                log_file.write("[{}] {}\n".format(get_time_str(), shlex.join(cmd)))
+                log_file.write(add_time(shlex.join(cmd)))
                 log_file.flush()
                 self._process = subprocess.Popen(
                     cmd, stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT, env=env)
@@ -81,56 +83,62 @@ class GateWorker(Worker):
         self.swa_dir = os.path.join(workspace, "swa")
 
     def run_once(self):
-        names = os.listdir(self.swa_dir)
-        newest = max(names, key=lambda name: os.path.getmtime(os.path.join(self.swa_dir, name)))
-        if not os.path.exists(os.path.join(WEIGHTS_DIR, newest)):
-            shutil.copy2(os.path.join(self.swa_dir, newest), WEIGHTS_DIR)
-            stdout_write("gate copies {} to {}.".format(newest, WEIGHTS_DIR))
+        paths = glob.glob(os.path.join(self.swa_dir, "*"))
+        if len(paths) == 0:
+            return
+        newest = max(paths, key=os.path.getmtime)
+        if not os.path.exists(os.path.join(WEIGHTS_DIR, os.path.basename(newest))):
+            shutil.copy2(newest, WEIGHTS_DIR)
+            stdout_write("gate copies {} to {}.".format(os.path.basename(newest), WEIGHTS_DIR))
 
-def read_commands(workers, stop_event, interrupt_event):
-    for line in sys.stdin:
-        command = line.strip()
-        if command == "stop":
-            stop_event.set()
-            stdout_write("The loop will stop after this round.")
-        elif command == "interrupt":
-            interrupt_event.set()
-            stdout_write("Interrupt the loop.")
-            for worker in workers:
-                worker.terminate()
-        elif len(command) != 0:
-            stdout_write("Unknown command: {}. Type stop or interrupt.".format(command))
+class TrainingLoop:
+    def __init__(self, workers):
+        self.workers = workers
+        self.stop_event = threading.Event()
+        self.interrupt_event = threading.Event()
 
-def run_rounds(workers, stop_event, interrupt_event):
-    rounds = 0
-    while not stop_event.is_set():
-        rounds += 1
-        stdout_write("Round {} starts.".format(rounds))
-        for worker in workers:
-            worker.run_once()
-            if interrupt_event.is_set():
-                return
+    def interrupt(self):
+        self.interrupt_event.set()
+        for worker in self.workers:
+            worker.terminate()
 
-def main_loop(args):
+    def read_commands(self):
+        for line in sys.stdin:
+            command = line.strip()
+            if command == "stop":
+                self.stop_event.set()
+                stdout_write("The loop will stop after this round.")
+            elif command == "interrupt":
+                stdout_write("Interrupt the loop.")
+                self.interrupt()
+            elif len(command) != 0:
+                stdout_write("Unknown command: {}. Type stop or interrupt.".format(command))
+
+    def run(self):
+        threading.Thread(target=self.read_commands, daemon=True).start()
+        num_rounds = 0
+        while not self.stop_event.is_set():
+            num_rounds += 1
+            stdout_write("Round {} starts.".format(num_rounds))
+            for worker in self.workers:
+                worker.run_once()
+                if self.interrupt_event.is_set():
+                    return
+
+def main(args):
     for path in [SELFPLAY_DIR, WEIGHTS_DIR, LOGS_DIR]:
         os.makedirs(path, exist_ok=True)
 
     gpus = args.gpu if args.gpu else list()
-    workers = [
+    loop = TrainingLoop([
         SelfPlayWorker(args.config, gpus),
         TrainerWorker(args.setting, args.workspace, gpus),
         GateWorker(args.workspace),
-    ]
-    stop_event = threading.Event()
-    interrupt_event = threading.Event()
-    threading.Thread(
-        target=read_commands, args=(workers, stop_event, interrupt_event), daemon=True).start()
-
+    ])
     try:
-        run_rounds(workers, stop_event, interrupt_event)
+        loop.run()
     except KeyboardInterrupt:
-        for worker in workers:
-            worker.terminate()
+        loop.interrupt()
     stdout_write("The loop stops.")
 
 if __name__ == "__main__":
@@ -143,4 +151,4 @@ if __name__ == "__main__":
                         help="The training workspace. It overrides the StorePath of the setting.")
     parser.add_argument("-g", "--gpu", metavar="<int>", type=int, action="append",
                         help="Use this GPU; repeat it for more GPUs. By default, use all GPUs.")
-    main_loop(parser.parse_args())
+    main(parser.parse_args())
