@@ -36,14 +36,14 @@ struct InputData {
     std::array<float, kInputChannels * kNumIntersections> planes;
 };
 
-struct OutputResult {
-    OutputResult() {
+// The outputs that the NN cache keeps.
+struct CachedOutputResult {
+    CachedOutputResult() {
         wdl.fill(0.0f);
         probabilities.fill(0.f);
         ownership.fill(0.f);
-        scoring.fill(0.f);
     }
-    void ImportQueryInfo(OutputResult& other) {
+    void ImportQueryInfo(CachedOutputResult& other) {
         fp16 = other.fp16;
         board_size = other.board_size;
         komi = other.komi;
@@ -64,7 +64,15 @@ struct OutputResult {
     std::array<float, 3> wdl;
     std::array<float, kNumIntersections> probabilities;
     std::array<float, kNumIntersections> ownership;
-    // Ownership layer 2 of outputs 3, with every tax.
+};
+
+struct OutputResult : CachedOutputResult {
+    OutputResult() {
+        scoring.fill(0.f);
+    }
+
+    // Ownership layer 2 of outputs 3, with every tax. The search does not read it, so
+    // the NN cache leaves it out.
     std::array<float, kNumIntersections> scoring;
 };
 
