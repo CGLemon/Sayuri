@@ -412,11 +412,6 @@ class Network(nn.Module):
                    scores_loss + \
                    errors_loss
 
-        # scoring map loss
-        if self.outputs_version == 3:
-            scoring_loss = 0.25 * mse_loss_spat(pred[10], t_scoring, mask_sum_hw, global_weight)
-            loss = loss + scoring_loss
-
         # make loss dictionary
         all_loss_dict = {
             "loss"               : loss,
@@ -431,7 +426,12 @@ class Network(nn.Module):
             "scores_loss"        : scores_loss,
             "errors_loss"        : errors_loss
         }
+
+        # scoring map loss
         if self.outputs_version == 3:
+            p_scoring = pred[10]
+            scoring_loss = 0.25 * mse_loss_spat(p_scoring, t_scoring, mask_sum_hw, global_weight)
+            all_loss_dict["loss"] = loss + scoring_loss
             all_loss_dict["scoring_loss"] = scoring_loss
         return all_loss_dict
 

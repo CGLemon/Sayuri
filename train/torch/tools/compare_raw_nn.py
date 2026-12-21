@@ -138,6 +138,8 @@ def compute_diffs(py, cc):
         "ownership" : np.abs(py["ownership"] - cc["ownership"]).max(),
     }
     if "scoring" in py:
+        if "scoring" not in cc:
+            raise Exception("the network has the scoring map, but the C++ output has none")
         diffs["scoring"] = np.abs(py["scoring"] - cc["scoring"]).max()
     return diffs
 

@@ -331,7 +331,7 @@ Network::GetOutputString(const GameState& state, const Ensemble ensemble, Networ
             out << std::endl;
         }
     }
-    if (pipe_->Valid() && pipe_->weights_->outputs_version == 3) {
+    if (pipe_->GetOutputsVersion() == 3) {
         out << "scoring: " << std::endl;
         for (int idx = 0; idx < num_intersections; ++idx) {
             out << Format("%10.6f", result.scoring[state.IndexToRowMajorIndex(idx)]);
@@ -394,7 +394,7 @@ void Network::TransformResult(Network::Result& result, const int symmetry) {
               std::begin(result_buf.scoring) + num_intersections,
               std::begin(scoring_buffer));
 
-    // apply invert symmetry for probabilities, ownership, scoring
+    // apply invert symmetry
     for (int idx = 0; idx < num_intersections; ++idx) {
         const auto symm_index = Symmetry::Get().TransformIndex(boardsize, symmetry, idx);
         result.probabilities[symm_index] = probabilities_buffer[idx];

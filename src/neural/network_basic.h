@@ -64,7 +64,7 @@ struct OutputResult {
     std::array<float, 3> wdl;
     std::array<float, kNumIntersections> probabilities;
     std::array<float, kNumIntersections> ownership;
-    // Ownership layer 2 of outputs 3: the scoring map with every tax.
+    // Ownership layer 2 of outputs 3, with every tax.
     std::array<float, kNumIntersections> scoring;
 };
 
@@ -165,6 +165,10 @@ public:
 
     inline int GetEncoderVersion() const {
         return Valid() ? weights_->encoder_version : kDefaultEncoderVersion;
+    }
+
+    inline int GetOutputsVersion() const {
+        return Valid() ? weights_->outputs_version : 0;
     }
 
     std::shared_ptr<DNNWeights> weights_{nullptr};
