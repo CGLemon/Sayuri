@@ -1,3 +1,4 @@
 train/**/__pycache__/
 /build/
 /ai_context/
+/test_run/
