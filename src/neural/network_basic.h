@@ -41,6 +41,7 @@ struct OutputResult {
         wdl.fill(0.0f);
         probabilities.fill(0.f);
         ownership.fill(0.f);
+        scoring.fill(0.f);
     }
     void ImportQueryInfo(OutputResult& other) {
         fp16 = other.fp16;
@@ -63,6 +64,8 @@ struct OutputResult {
     std::array<float, 3> wdl;
     std::array<float, kNumIntersections> probabilities;
     std::array<float, kNumIntersections> ownership;
+    // Ownership layer 2 of outputs 3: the scoring map with every tax.
+    std::array<float, kNumIntersections> scoring;
 };
 
 struct ForwardQuery {

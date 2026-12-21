@@ -58,6 +58,7 @@ OutputResult BatchForwardPipe::SendQueryAndWait(const InputData& input) {
             if (x < planes_bsize && y < planes_bsize) {
                 reordered_ouput.probabilities[offset_r] = output.probabilities[offset_p];
                 reordered_ouput.ownership[offset_r] = output.ownership[offset_p];
+                reordered_ouput.scoring[offset_r] = output.scoring[offset_p];
                 offset_r++;
                 offset_p++;
             } else {

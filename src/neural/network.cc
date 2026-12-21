@@ -212,6 +212,7 @@ bool Network::ProbeCache(const GameState& state, Network::Result& result) {
 
                 auto probabilities_buffer = std::vector<float>(num_intersections);
                 auto ownership_buffer = std::vector<float>(num_intersections);
+                auto scoring_buffer = std::vector<float>(num_intersections);
 
                 // copy result to buffer
                 std::copy(std::begin(result.probabilities),
@@ -220,12 +221,16 @@ bool Network::ProbeCache(const GameState& state, Network::Result& result) {
                 std::copy(std::begin(result.ownership),
                           std::begin(result.ownership) + num_intersections,
                           std::begin(ownership_buffer));
+                std::copy(std::begin(result.scoring),
+                          std::begin(result.scoring) + num_intersections,
+                          std::begin(scoring_buffer));
 
                 // apply invert symmetry
                 for (int idx = 0; idx < num_intersections; ++idx) {
                     const auto symm_index = Symmetry::Get().TransformIndex(boardsize, symm, idx);
                     result.probabilities[idx] = probabilities_buffer[symm_index];
                     result.ownership[idx] = ownership_buffer[symm_index];
+                    result.scoring[idx] = scoring_buffer[symm_index];
                 }
                 return true;
             }
@@ -275,6 +280,7 @@ Network::GetOutput(const GameState& state, const Ensemble ensemble, Network::Que
                 result.probabilities[idx] +=
                     inter_result.probabilities[idx] / Symmetry::kNumSymmetris;
                 result.ownership[idx] += inter_result.ownership[idx] / Symmetry::kNumSymmetris;
+                result.scoring[idx] += inter_result.scoring[idx] / Symmetry::kNumSymmetris;
             }
             if (symm == Symmetry::kIdentitySymmetry) {
                 result.ImportQueryInfo(inter_result);
@@ -325,6 +331,15 @@ Network::GetOutputString(const GameState& state, const Ensemble ensemble, Networ
             out << std::endl;
         }
     }
+    if (pipe_->Valid() && pipe_->weights_->outputs_version == 3) {
+        out << "scoring: " << std::endl;
+        for (int idx = 0; idx < num_intersections; ++idx) {
+            out << Format("%10.6f", result.scoring[state.IndexToRowMajorIndex(idx)]);
+            if ((idx + 1) % board_size == 0) {
+                out << std::endl;
+            }
+        }
+    }
     out << std::endl;
 
     return out.str();
@@ -366,6 +381,7 @@ void Network::TransformResult(Network::Result& result, const int symmetry) {
 
     auto probabilities_buffer = std::vector<float>(num_intersections);
     auto ownership_buffer = std::vector<float>(num_intersections);
+    auto scoring_buffer = std::vector<float>(num_intersections);
 
     // copy result to buffer
     std::copy(std::begin(result_buf.probabilities),
@@ -374,12 +390,16 @@ void Network::TransformResult(Network::Result& result, const int symmetry) {
     std::copy(std::begin(result_buf.ownership),
               std::begin(result_buf.ownership) + num_intersections,
               std::begin(ownership_buffer));
+    std::copy(std::begin(result_buf.scoring),
+              std::begin(result_buf.scoring) + num_intersections,
+              std::begin(scoring_buffer));
 
-    // apply invert symmetry for probabilities, ownership
+    // apply invert symmetry for probabilities, ownership, scoring
     for (int idx = 0; idx < num_intersections; ++idx) {
         const auto symm_index = Symmetry::Get().TransformIndex(boardsize, symmetry, idx);
         result.probabilities[symm_index] = probabilities_buffer[idx];
         result.ownership[symm_index] = std::tanh(ownership_buffer[idx]);
+        result.scoring[symm_index] = std::tanh(scoring_buffer[idx]);
     }
 
     // final score

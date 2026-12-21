@@ -82,8 +82,11 @@ def run_cpp(engine, txt, engine_args, board_size, moves, rule_set):
         elif l.startswith("ownership:"):
             out["ownership"], idx = read_grid(lines, idx + 1, board_size)
             continue
+        elif l.startswith("scoring:"):
+            out["scoring"], idx = read_grid(lines, idx + 1, board_size)
+            continue
         idx += 1
-    if len(out) != 7:
+    if len(out) < 7:
         raise Exception("the C++ output is broken:\n" + proc.stdout + proc.stderr)
     return out
 
@@ -104,7 +107,7 @@ def run_python(net, planes, board_size):
 
     pred = net.get_output_without_batch(features, board_size=board_size, as_numpy=True)
     wdl = pred["wdl"]
-    return {
+    out = {
         "winrate" : (wdl[0] - wdl[2] + 1) / 2,
         "drawrate" : wdl[1],
         "score" : pred["all_scores"][0],
@@ -112,16 +115,20 @@ def run_python(net, planes, board_size):
         "pass" : pred["prob"][-1],
         "ownership" : to_grid(pred["ownership"], board_size),
     }
+    if "scoring" in pred:
+        out["scoring"] = to_grid(pred["scoring"], board_size)
+    return out
 
 def is_saturated(out):
     # The saturated outputs are equal whether the network is correct or not.
     probs = np.append(out["policy"].ravel(), out["pass"])
     return out["winrate"] < 1e-3 or out["winrate"] > 1. - 1e-3 or \
                out["drawrate"] > 1. - 1e-3 or probs.max() > 0.99 or \
-               np.abs(out["ownership"]).min() > 0.999
+               np.abs(out["ownership"]).min() > 0.999 or \
+               ("scoring" in out and np.abs(out["scoring"]).min() > 0.999)
 
 def compute_diffs(py, cc):
-    return {
+    diffs = {
         "winrate" : abs(py["winrate"] - cc["winrate"]),
         "drawrate" : abs(py["drawrate"] - cc["drawrate"]),
         # The C++ engine prints the score with 6 significant digits.
@@ -130,6 +137,9 @@ def compute_diffs(py, cc):
         "policy" : np.abs(py["policy"] - cc["policy"]).max(),
         "ownership" : np.abs(py["ownership"] - cc["ownership"]).max(),
     }
+    if "scoring" in py:
+        diffs["scoring"] = np.abs(py["scoring"] - cc["scoring"]).max()
+    return diffs
 
 def main(args):
     engines = list()

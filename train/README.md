@@ -9,7 +9,7 @@ Once your data is ready, execute the training script
 
     $ python3 torch/train.py -j sl-setting.json
 
-The ```EncoderVersion``` (2 or 3, 3 by default) and ```OutputsVersion``` (2 by default) in the ```NeuralNetwork``` block set the input planes and the output heads of the network, and the exported weights record both. Training stops with an error at a record whose version is not the ```EncoderVersion```.
+The ```EncoderVersion``` (2 or 3, 3 by default) and ```OutputsVersion``` (2 or 3, 3 by default) in the ```NeuralNetwork``` block set the input planes and the output heads of the network, and the exported weights record both. Training stops with an error at a record whose version is not the ```EncoderVersion```. Outputs 3 adds a second ownership layer that learns the ```scoring``` array with ```scoring_loss```; the engine prints it in ```sayuri-raw_nn``` but the search does not use it.
 
 The total number of chunks in the names of the checkpoint and weights files is the number of npz files in ```TrainDirectory``` plus ```AddToTotalChunks``` in the ```Train``` block (0 by default). After deleting old data, set ```AddToTotalChunks``` to the number of deleted npz files so that the total does not go down.
 

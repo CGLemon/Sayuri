@@ -85,7 +85,7 @@ class Config:
         self.nntype = network.get("NNType", None)
         self.activation = network.get("Activation", "relu")
         self.encoder_version = network.get("EncoderVersion", 3)
-        self.outputs_version = network.get("OutputsVersion", 2)
+        self.outputs_version = network.get("OutputsVersion", 3)
         self.input_channels = INPUT_CHANNELS.get(self.encoder_version, None)
         self.residual_channels = network.get("ResidualChannels", None)
 

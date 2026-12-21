@@ -115,6 +115,7 @@ class BatchGenerator:
         prob = np.zeros(nn_num_intersections+1)
         aux_prob = np.zeros(nn_num_intersections+1)
         ownership = np.zeros((nn_board_size, nn_board_size))
+        scoring = np.zeros((nn_board_size, nn_board_size))
         wdl = np.zeros(3)
         all_q_vals = np.zeros(5)
         all_scores = np.zeros(5)
@@ -161,6 +162,10 @@ class BatchGenerator:
         ownership[0:board_size, 0:board_size] = np.reshape(data.ownership, (board_size, board_size))[:, :]
         ownership = np.reshape(ownership, (nn_num_intersections))
 
+        # scoring map, stored times 120
+        scoring[0:board_size, 0:board_size] = np.reshape(data.scoring / 120., (board_size, board_size))[:, :]
+        scoring = np.reshape(scoring, (nn_num_intersections))
+
         # winrate
         wdl[1 - data.result] = 1
 
@@ -186,6 +191,7 @@ class BatchGenerator:
             prob,
             aux_prob,
             ownership,
+            scoring,
             wdl,
             all_q_vals,
             all_scores,
@@ -197,18 +203,20 @@ class BatchGenerator:
         batch_prob = list()
         batch_aux_prob = list()
         batch_ownership = list()
+        batch_scoring = list()
         batch_wdl = list()
         batch_q_vals = list()
         batch_scores = list()
         batch_weight = list()
 
         for data in data_list:
-            planes, prob, aux_prob, ownership, wdl, q_vals, scores, weight = self._wrap_data(data)
+            planes, prob, aux_prob, ownership, scoring, wdl, q_vals, scores, weight = self._wrap_data(data)
 
             batch_planes.append(planes)
             batch_prob.append(prob)
             batch_aux_prob.append(aux_prob)
             batch_ownership.append(ownership)
+            batch_scoring.append(scoring)
             batch_wdl.append(wdl)
             batch_q_vals.append(q_vals)
             batch_scores.append(scores)
@@ -219,6 +227,7 @@ class BatchGenerator:
             "prob"      : torch.from_numpy(np.array(batch_prob)).float(),
             "aux_prob"  : torch.from_numpy(np.array(batch_aux_prob)).float(),
             "ownership" : torch.from_numpy(np.array(batch_ownership)).float(),
+            "scoring"   : torch.from_numpy(np.array(batch_scoring)).float(),
             "wdl"       : torch.from_numpy(np.array(batch_wdl)).float(),
             "q_vals"    : torch.from_numpy(np.array(batch_q_vals)).float(),
             "scores"    : torch.from_numpy(np.array(batch_scores)).float(),

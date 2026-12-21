@@ -1536,7 +1536,7 @@ void TrtForwardPipe::TrtEngine::FillOutputs(const std::vector<float>& batch_prob
             output_result.komi = input.komi;
             output_result.fp16 = handles_.fp16;
         }
-    } else if (outputs_version == 2) {
+    } else {
         for (int b = 0; b < batch_size; ++b) {
             auto& output_result = batch_output_result[b];
             const auto& input = batch_input[b];
@@ -1548,6 +1548,9 @@ void TrtForwardPipe::TrtEngine::FillOutputs(const std::vector<float>& batch_prob
                 const int own_index = b * own_offset + idx;
                 output_result.probabilities[idx] = batch_prob[pol_index];
                 output_result.ownership[idx] = batch_ownership[own_index];
+                if (outputs_version == 3) {
+                    output_result.scoring[idx] = batch_ownership[own_index + num_intersections];
+                }
             }
             output_result.pass_probability =
                 batch_prob_pass[b * pass_probability_outputs + static_cast<int>(input.offset)];

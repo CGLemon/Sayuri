@@ -380,6 +380,8 @@ class TrainingPipe():
         info += " Q values loss: {:.4f},".format(metrics["q_vals_loss"])
         info += " scores loss: {:.4f},".format(metrics["scores_loss"])
         info += " errors loss: {:.4f}".format(metrics["errors_loss"])
+        if "scoring_loss" in metrics:
+            info += ", scoring loss: {:.4f}".format(metrics["scoring_loss"])
         return info
 
     def _get_current_metrics(self, speed, running_loss_dict):
@@ -426,6 +428,7 @@ class TrainingPipe():
             batch_dict["prob"],
             batch_dict["aux_prob"],
             batch_dict["ownership"],
+            batch_dict["scoring"],
             batch_dict["wdl"],
             batch_dict["q_vals"],
             batch_dict["scores"],

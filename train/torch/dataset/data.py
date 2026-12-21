@@ -40,6 +40,7 @@ class Data():
         self.prob = list()
         self.aux_prob = list()
         self.ownership = list()
+        self.scoring = list()
 
         self.result = None
         self.avg_q = None
@@ -72,6 +73,10 @@ class Data():
         self.ownership = np.reshape(self.ownership, (bsize, bsize))
         self.ownership = numpy_symmetry_plane(symm, self.ownership)
         self.ownership = np.reshape(self.ownership, (bsize * bsize))
+
+        self.scoring = np.reshape(self.scoring, (bsize, bsize))
+        self.scoring = numpy_symmetry_plane(symm, self.scoring)
+        self.scoring = np.reshape(self.scoring, (bsize * bsize))
 
         if self.liberties is not None:
             self.liberties = np.reshape(self.liberties, (bsize, bsize))
@@ -134,6 +139,7 @@ class Data():
         self.prob = np.array(arrays["policy"][i, 0], dtype=np.float32)
         self.aux_prob = np.array(arrays["policy"][i, 1], dtype=np.float32)
         self.ownership = np.array(arrays["ownership"][i], dtype=np.int8)
+        self.scoring = np.array(arrays["scoring"][i], dtype=np.int8)
 
         targets = arrays["targets"][i]
         self.result = int(targets[0])

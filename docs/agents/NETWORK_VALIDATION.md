@@ -40,7 +40,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
      }
      ```
 
-   - Generate random weights and compare. For each position, the comparison runs the C++ engine with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, and reads its input planes from `sayuri-raw_planes 0` and its outputs from `sayuri-raw_nn 0`. It then feeds the same planes to the python network of the `.pt` (pysayuri's `NetworkWrap`) in its own process. The positions are on 19x19, 13x13, and 9x9, and two of them set a rule set with `sayuri-setoption` to fill the rule planes. It checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`). The planes follow the `EncoderVersion` of the json.
+   - Generate random weights and compare. For each position, the comparison runs the C++ engine with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, and reads its input planes from `sayuri-raw_planes 0` and its outputs from `sayuri-raw_nn 0`. It then feeds the same planes to the python network of the `.pt` (pysayuri's `NetworkWrap`) in its own process. The positions are on 19x19, 13x13, and 9x9, and two of them set a rule set with `sayuri-setoption` to fill the rule planes. It checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`), and with `OutputsVersion` 3 also the scoring map, the second ownership layer. The planes follow the `EncoderVersion` of the json.
 
      ```bash
      cd train/torch

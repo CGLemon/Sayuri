@@ -3,7 +3,7 @@
         "NNType" : "Residual",
         "MaxBoardSize" : 19,
         "EncoderVersion" : 3,
-        "OutputsVersion" : 2,
+        "OutputsVersion" : 3,
         "ResidualChannels" : 96,
         "PolicyHeadChannels" : 24,
         "ValueHeadChannels" : 24,

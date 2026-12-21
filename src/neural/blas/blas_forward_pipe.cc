@@ -683,7 +683,7 @@ void BlasForwardPipe::FillOutputs(const std::vector<float>& output_prob,
         output.board_size = board_size;
         output.komi = inpnts.komi;
         output.fp16 = false;
-    } else if (outputs_version == 2) {
+    } else {
         auto pol_it = std::begin(output_prob) + (int)inpnts.offset * num_intersections;
         std::copy(pol_it, pol_it + num_intersections, std::begin(output.probabilities));
         output.pass_probability = output_pass[(int)inpnts.offset];
@@ -699,6 +699,11 @@ void BlasForwardPipe::FillOutputs(const std::vector<float>& output_prob,
         std::copy(std::begin(output_ownership),
                   std::begin(output_ownership) + num_intersections,
                   std::begin(output.ownership));
+        if (outputs_version == 3) {
+            std::copy(std::begin(output_ownership) + num_intersections,
+                      std::begin(output_ownership) + 2 * num_intersections,
+                      std::begin(output.scoring));
+        }
 
         output.offset = inpnts.offset;
         output.board_size = board_size;

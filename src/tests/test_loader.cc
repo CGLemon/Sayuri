@@ -27,6 +27,12 @@ UNITEST(Loader, V6NetworkReadsBothVersions) {
     EXPECT_EQ(versions.outputs, 1);
 }
 
+UNITEST(Loader, V6NetworkReadsOutputsThree) {
+    const auto info = NetInfo{{"Version", "6"}, {"EncoderVersion", "3"}, {"OutputsVersion", "3"}};
+
+    EXPECT_EQ(ReadNetworkVersions(info).outputs, 3);
+}
+
 UNITEST(Loader, OlderNetworksDeriveTheVersions) {
     const auto v5 = ReadNetworkVersions(NetInfo{{"Version", "5"}});
     const auto v3 = ReadNetworkVersions(NetInfo{{"Version", "3"}});
@@ -48,10 +54,10 @@ UNITEST(Loader, UnsupportedVersionsThrow) {
     const auto v7 = NetInfo{{"Version", "7"}};
     const auto encoder_4 =
         NetInfo{{"Version", "6"}, {"EncoderVersion", "4"}, {"OutputsVersion", "2"}};
-    const auto outputs_3 =
-        NetInfo{{"Version", "6"}, {"EncoderVersion", "3"}, {"OutputsVersion", "3"}};
+    const auto outputs_4 =
+        NetInfo{{"Version", "6"}, {"EncoderVersion", "3"}, {"OutputsVersion", "4"}};
 
     EXPECT_THROW(ReadNetworkVersions(v7));
     EXPECT_THROW(ReadNetworkVersions(encoder_4));
-    EXPECT_THROW(ReadNetworkVersions(outputs_3));
+    EXPECT_THROW(ReadNetworkVersions(outputs_4));
 }

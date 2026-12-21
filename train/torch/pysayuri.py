@@ -930,14 +930,15 @@ class NetworkWrap(Network):
             "wdl",             # logits
             "all_q_vals",      # {final, current, short, middle, long}
             "all_scores",      # {final, current, short, middle, long}
-            "all_errors"       # {q error, score error}
+            "all_errors",      # {q error, score error}
+            "scoring"          # -1 ~ 1, outputs 3 only
         )
         reuslt = dict()
         for tensor, label in zip(pred, labels):
             if "prob" in label:
                 tensor = self._get_valid_spat(tensor, board_size)
                 tensor = F.softmax(tensor, dim=1)
-            elif "ownership" in label:
+            elif label in ("ownership", "scoring"):
                 tensor = self._get_valid_spat(tensor, board_size)
             elif "wdl" in label:
                 tensor = F.softmax(tensor, dim=1)

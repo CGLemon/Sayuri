@@ -14,7 +14,8 @@ The selfplay-setting.json file defines the key parameters for the neural network
 
         "EncoderVersion": 3,         # The input planes of the network, 2 or 3. Training
                                      # refuses the data of another version.
-        "OutputsVersion": 2,         # The output heads of the network.
+        "OutputsVersion": 3,         # The output heads of the network, 2 or 3. 3 adds
+                                     # the scoring map, a second ownership layer.
 
         "ResidualChannels": 128,     # The number of channels in the residual blocks.
         "PolicyHeadChannels": 24,    # The number of channels in the policy head.

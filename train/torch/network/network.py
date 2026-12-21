@@ -132,7 +132,7 @@ class Network(nn.Module):
         )
         self.ownership_conv = Convolve(
             in_channels=self.value_head_channels,
-            out_channels=1,
+            out_channels=2 if self.outputs_version == 3 else 1,
             kernel_size=1,
             activation="identity",
             collector=self.layers_collector
@@ -284,11 +284,11 @@ class Network(nn.Module):
         val_gpool = self.global_pool_val(val, mask_buffers)
         val_inter = self.value_intermediate_fc(val_gpool)
 
-        ownership = self.ownership_conv(val, mask)
+        ownership_layers = self.ownership_conv(val, mask)
         if use_symm:
-            ownership = torch_symmetry(symm, ownership, invert=True)
-        ownership = torch.flatten(ownership, start_dim=1, end_dim=3)
-        ownership = torch.tanh(ownership)
+            ownership_layers = torch_symmetry(symm, ownership_layers, invert=True)
+        ownership_layers = torch.tanh(torch.flatten(ownership_layers, start_dim=2, end_dim=3))
+        ownership = ownership_layers[:, 0]
 
         val_misc = self.value_misc_fc(val_inter)
         wdl, all_q_vals, all_scores, all_errors = torch.split(val_misc, [3, 5, 5, 2], dim=1)
@@ -313,6 +313,8 @@ class Network(nn.Module):
             all_scores, # {final, current, short, middle, long}
             all_errors # {q error, score error}
         )
+        if self.outputs_version == 3:
+            predict += (ownership_layers[:, 1],) # scoring map
         if use_symm:
             mask = torch_symmetry(symm, mask, invert=True)
             mask_buffers = (mask, mask_sum_hw, mask_sum_hw_sqrt)
@@ -334,8 +336,8 @@ class Network(nn.Module):
         else:
             soft_weight = loss_weight_dict["soft"]
 
-        p_prob, p_aux_prob, p_soft_prob, p_soft_aux_prob, p_optimistic_prob, p_ownership, p_wdl, p_q_vals, p_scores, p_errors = pred
-        t_prob, t_aux_prob, t_ownership, t_wdl, t_q_vals, t_scores, global_weight = target
+        p_prob, p_aux_prob, p_soft_prob, p_soft_aux_prob, p_optimistic_prob, p_ownership, p_wdl, p_q_vals, p_scores, p_errors = pred[:10]
+        t_prob, t_aux_prob, t_ownership, t_scoring, t_wdl, t_q_vals, t_scores, global_weight = target
 
         # will use these values later
         _, short_term_q_pred, _ = torch.split(p_q_vals, [2, 1, 2], dim=1)
@@ -410,6 +412,11 @@ class Network(nn.Module):
                    scores_loss + \
                    errors_loss
 
+        # scoring map loss
+        if self.outputs_version == 3:
+            scoring_loss = 0.25 * mse_loss_spat(pred[10], t_scoring, mask_sum_hw, global_weight)
+            loss = loss + scoring_loss
+
         # make loss dictionary
         all_loss_dict = {
             "loss"               : loss,
@@ -424,6 +431,8 @@ class Network(nn.Module):
             "scores_loss"        : scores_loss,
             "errors_loss"        : errors_loss
         }
+        if self.outputs_version == 3:
+            all_loss_dict["scoring_loss"] = scoring_loss
         return all_loss_dict
 
     def update_parameters(self, curr_steps):

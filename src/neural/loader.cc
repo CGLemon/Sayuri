@@ -64,7 +64,7 @@ NetworkVersions ReadNetworkVersions(const std::unordered_map<std::string, std::s
     if (Encoder::GetInputChannels(versions.encoder) == 0) {
         throw std::runtime_error{"do not support this encoder version"};
     }
-    if (versions.outputs != 1 && versions.outputs != 2) {
+    if (versions.outputs < 1 || versions.outputs > 3) {
         throw std::runtime_error{"do not support this outputs version"};
     }
     return versions;
@@ -268,10 +268,10 @@ void DNNLoader::CheckMisc(NetInfo& netinfo, NetStack& netstack, NetStruct& netst
     weights_->outputs_version = versions.outputs;
     weights_->input_channels = Encoder::GetInputChannels(versions.encoder);
 
-    if (versions.outputs == 2) {
+    if (versions.outputs >= 2) {
         weights_->probabilities_channels = 5;
         weights_->pass_probability_outputs = 5;
-        weights_->ownership_channels = 1;
+        weights_->ownership_channels = versions.outputs == 3 ? 2 : 1;
         weights_->value_misc_outputs = 15;
     } else {
         weights_->probabilities_channels = 1;
