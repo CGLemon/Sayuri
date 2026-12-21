@@ -3,6 +3,7 @@ import numpy as np
 import random, math, os, glob, sys
 
 from .data import Data, DataStream
+from common.config import INPUT_CHANNELS
 
 DATA_FILE_SUFFIX = ".npz"
 
@@ -47,10 +48,11 @@ class StreamLoader:
         return stream
 
 class StreamParser:
-    def __init__(self, down_sample_rate, policy_surprise_factor=0.0):
+    def __init__(self, down_sample_rate, encoder_version, policy_surprise_factor=0.0):
         # Use a random sample input data read. This helps improve the spread of
         # games in the shuffle buffer.
         self.down_sample_rate = down_sample_rate
+        self.encoder_version = encoder_version
 
         # We assume each game has 50 positions on average.
         self.virtual_buffsize = 8000 * 50
@@ -85,7 +87,7 @@ class StreamParser:
         while True:
             data = Data()
 
-            if not data.load_from_stream(stream):
+            if not data.load_from_stream(stream, self.encoder_version):
                 return None # stream is end
 
             if self._sample(data):
@@ -95,10 +97,11 @@ class StreamParser:
         return data
 
 class BatchGenerator:
-    def __init__(self, boardsize, input_channels):
+    def __init__(self, boardsize, encoder_version):
         self.nn_board_size = boardsize
         self.nn_num_intersections = self.nn_board_size * self.nn_board_size
-        self.input_channels = input_channels
+        self.encoder_version = encoder_version
+        self.input_channels = INPUT_CHANNELS[encoder_version]
 
     def _wrap_data(self, data):
         nn_board_size = self.nn_board_size
@@ -119,21 +122,29 @@ class BatchGenerator:
         buf = np.zeros(num_intersections)
         sqr_buf = np.zeros((nn_board_size, nn_board_size))
 
-        # input planes
-        for p in range(self.input_channels-6):
+        # input planes, the binary planes first
+        num_binary_planes = data.planes.shape[0]
+        for p in range(num_binary_planes):
             plane = data.planes[p]
             input_planes[p, 0:board_size, 0:board_size] = np.reshape(plane, (board_size, board_size))[:, :]
 
-        input_planes[self.input_channels-6, 0:board_size, 0:board_size] = data.rule
-        input_planes[self.input_channels-5, 0:board_size, 0:board_size] = data.wave
-        if data.to_move == 1:
-            input_planes[self.input_channels-4, 0:board_size, 0:board_size] =  data.komi/20
-            input_planes[self.input_channels-3, 0:board_size, 0:board_size] = -data.komi/20
+        # The engine multiplies by the float32 reciprocals, so do the same here to
+        # get the same bits.
+        f32 = np.float32
+        side_komi = f32(data.komi) if data.to_move == 1 else -f32(data.komi)
+        komi_val = side_komi * (f32(1) / f32(20))
+        size_val = f32(data.board_size**2) * (f32(1) / f32(361))
+        if self.encoder_version == 2:
+            misc_vals = [data.rule, data.wave, komi_val, -komi_val, size_val, 1]
         else:
-            input_planes[self.input_channels-4, 0:board_size, 0:board_size] = -data.komi/20
-            input_planes[self.input_channels-3, 0:board_size, 0:board_size] =  data.komi/20
-        input_planes[self.input_channels-2, 0:board_size, 0:board_size] = (data.board_size**2)/361
-        input_planes[self.input_channels-1, 0:board_size, 0:board_size] = 1 # fill ones
+            ratio = np.minimum(data.liberties, 24).astype(np.float32) * (f32(1) / f32(24))
+            input_planes[num_binary_planes, 0:board_size, 0:board_size] = np.reshape(ratio, (board_size, board_size))
+            num_binary_planes += 1
+            capture_val = f32(data.capture) * (f32(1) / f32(20))
+            misc_vals = [data.rule, data.tax_seki, data.tax_group, data.tax_boundary, data.button,
+                         capture_val, data.wave, komi_val, -komi_val, size_val, 1]
+        for p, val in enumerate(misc_vals):
+            input_planes[num_binary_planes + p, 0:board_size, 0:board_size] = val
 
         # probabilities
         buf[:] = data.prob[0:num_intersections]

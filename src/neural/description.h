@@ -282,6 +282,8 @@ public:
     std::string name;
     std::string path;
     int version{-1};
+    int encoder_version{0};
+    int outputs_version{0};
 
     bool loaded{false};
     bool winograd{false};

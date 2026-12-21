@@ -40,6 +40,8 @@ class Network(nn.Module):
         self.nntype = cfg.nntype
 
         self.activation = cfg.activation.lower()
+        self.encoder_version = cfg.encoder_version
+        self.outputs_version = cfg.outputs_version
         self.input_channels = cfg.input_channels
         self.residual_channels = cfg.residual_channels
         self.xsize = cfg.boardsize

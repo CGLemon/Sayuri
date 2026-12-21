@@ -104,6 +104,9 @@ public:
     // Return true if current position is super ko, repetition position.
     bool IsSuperko() const;
 
+    // The legal moves of the side to move that repeat an earlier position.
+    std::vector<int> GetSuperkoMoves() const;
+
     // Return true if the move is legal.
     bool IsLegalMove(const int vertex) const;
     bool IsLegalMove(const int vertex, const int color) const;

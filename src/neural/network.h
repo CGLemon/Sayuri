@@ -45,7 +45,7 @@ public:
     size_t GetNumQueries() const;
 
     PolicyBufferOffset GetDefaultPolicyOffset() const;
-    int GetVersion() const;
+    int GetEncoderVersion() const;
     int GetNumWorkers() const;
 
 private:

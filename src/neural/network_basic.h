@@ -7,9 +7,12 @@
 #include "game/types.h"
 #include "neural/description.h"
 
-static constexpr int kInputChannels = 43; // 8 past moves * 3
-                                          // 13 binary features
-                                          // 6 misc features
+static constexpr int kInputChannels = 55; // 8 past moves * 3
+                                          // 19 binary features
+                                          // 12 misc features
+
+// The encoder of the network without weights.
+static constexpr int kDefaultEncoderVersion = 3;
 
 enum class PolicyBufferOffset : int {
     kNormal = 0,
@@ -157,8 +160,8 @@ public:
         return Valid() ? weights_->path : "";
     }
 
-    inline int GetVersion() const {
-        return Valid() ? weights_->version : -1;
+    inline int GetEncoderVersion() const {
+        return Valid() ? weights_->encoder_version : kDefaultEncoderVersion;
     }
 
     std::shared_ptr<DNNWeights> weights_{nullptr};

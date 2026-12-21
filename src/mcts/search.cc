@@ -1127,7 +1127,7 @@ void Search::SaveTrainingBuffer(std::string filename) {
     auto chunk = std::vector<TrainingData>{};
     GatherTrainingBuffer(chunk);
 
-    if (!SaveTrainingData(filename, chunk)) {
+    if (!SaveTrainingData(filename, chunk, network_.GetEncoderVersion())) {
         LOGGING << "Fail to create the file: " << filename << '!' << std::endl;
     }
 }
@@ -1330,7 +1330,16 @@ void Search::GatherData(const GameState& state, ComputationResult& result, bool 
     data.score_lead = result.root_score_lead;
     data.score_stddev = result.root_score_stddev;
     data.q_stddev = result.root_eval_stddev;
-    data.planes = Encoder::Get().GetPlanes(state);
+    data.planes =
+        Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, network_.GetEncoderVersion());
+    data.liberties.resize(state.GetNumIntersections());
+    for (int idx = 0; idx < state.GetNumIntersections(); ++idx) {
+        const auto vtx = state.IndexToVertex(idx);
+        const auto color = state.GetState(vtx);
+        data.liberties[idx] = color == kBlack || color == kWhite
+                                ? static_cast<std::uint8_t>(std::min(state.GetLiberties(vtx), 255))
+                                : 0;
+    }
     data.probabilities = result.target_policy_dist;
     data.wave = state.GetWave();
     data.rule_set = state.GetRuleSet();

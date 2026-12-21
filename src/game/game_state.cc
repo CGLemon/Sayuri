@@ -378,6 +378,25 @@ bool GameState::IsSuperko() const {
     return res != last;
 }
 
+std::vector<int> GameState::GetSuperkoMoves() const {
+    const auto color = GetToMove();
+    auto moves = std::vector<int>{};
+
+    for (int i = 0; i < board_.GetEmptyCount(); ++i) {
+        const auto vtx = board_.GetEmpty(i);
+        // The repeated position has a stone on the vertex, so the vertex once held one.
+        if (!board_.HasEverHeldStone(vtx) || !board_.IsLegalMove(vtx, color)) {
+            continue;
+        }
+        const auto ko_hash = board_.ComputeKoHashAfterMove(vtx, color);
+        if (std::find(std::begin(ko_hash_history_), std::end(ko_hash_history_), ko_hash) !=
+            std::end(ko_hash_history_)) {
+            moves.emplace_back(vtx);
+        }
+    }
+    return moves;
+}
+
 bool GameState::IsLegalMove(const int vertex) const {
     return board_.IsLegalMove(vertex, GetToMove());
 }

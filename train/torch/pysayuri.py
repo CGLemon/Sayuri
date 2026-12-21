@@ -18,14 +18,12 @@ import os
 
 BOARD_SIZE = 19
 KOMI = 7.5
-INPUT_CHANNELS = 43
+INPUT_CHANNELS = 55
 
 SCORING_AREA = 0
 SCORING_TERRITORY = 1
 
 MAX_LADDER_NODES = 500
-LADDER_INVL = -1
-LADDER_NONE = 0
 LADDER_DEAD = 1
 LADDER_ESCP = 2
 LADDER_ATAR = 3
@@ -455,7 +453,7 @@ class Board(object):
         if self.scoring_rule == SCORING_AREA:
             return "chinese"
         elif self.scoring_rule == SCORING_TERRITORY:
-            return "japanese"
+            return "scoring=territory"
         return "unknown"
 
     def _get_wave_val(self):
@@ -595,16 +593,12 @@ class Board(object):
         return len(vital_moves) != 0, vital_moves
 
     def _get_ladder_map(self):
-        laddermap = np.full(NUM_VERTICES, LADDER_INVL)
+        # Each ladder state is a bit, so that a point may have two of them.
+        laddermap = np.zeros(NUM_VERTICES, dtype=np.int32)
+        searched = np.full(NUM_VERTICES, False)
 
         for v in range(self.num_vertices):
-            if self.state[v] == EMPTY:
-                laddermap[v] = LADDER_NONE
-
-        for v in range(self.num_vertices):
-            if self.state[v] == INVLD or \
-                   self.state[v] == EMPTY or \
-                   laddermap[v] == LADDER_NONE:
+            if (self.state[v] != BLACK and self.state[v] != WHITE) or searched[v]:
                 continue
 
             ladder, vital_moves = self._is_ladder(v)
@@ -613,22 +607,38 @@ class Board(object):
             if ladder:
                 for vm in vital_moves:
                     if lib_cnt == 1:
-                        laddermap[vm] = LADDER_TAKE
+                        laddermap[vm] |= 1 << LADDER_TAKE
                     elif lib_cnt == 2:
-                        laddermap[vm] = LADDER_ATAR
+                        laddermap[vm] |= 1 << LADDER_ATAR
             v_tmp = v
             while True:
-                if not ladder:
-                    laddermap[v_tmp] = LADDER_NONE
-                else:
+                searched[v_tmp] = True
+                if ladder:
                     if lib_cnt == 1:
-                        laddermap[v_tmp] = LADDER_DEAD
+                        laddermap[v_tmp] |= 1 << LADDER_DEAD
                     elif lib_cnt == 2:
-                        laddermap[v_tmp] = LADDER_ESCP
+                        laddermap[v_tmp] |= 1 << LADDER_ESCP
                 v_tmp = self.next[v_tmp]
                 if v_tmp == v:
                     break
         return laddermap
+
+    def _get_past_board(self, p):
+        # The board p moves ago, or the nearest one when the history is short.
+        # Its strings are rebuilt from the stones, so it has no history.
+        num_moves = len(self.history_state)
+        p = min(p, num_moves)
+        if p == 0:
+            return self
+        b = Board(self.board_size, self.komi, self.scoring_rule)
+        if p == num_moves:
+            return b # the empty board before the first move
+        h = self.history_state[num_moves - p - 1]
+        for v in range(self.num_vertices):
+            if h[v] == BLACK or h[v] == WHITE:
+                b.to_move = h[v]
+                b._place_stone(v)
+        return b
 
     def remove_deadstones(self, marked_stones):
         for v in marked_stones:
@@ -697,15 +707,18 @@ class Board(object):
     def get_features(self):
         # planes 1 -24 : last 8 history moves
         # plane     25 : ko move
-        # plane  26-29 : pass-alive and pass-dead area
-        # planes 30-33 : strings with 1, 2, 3 and 4 liberties
-        # planes 34-37 : ladder features
-        # plane     38 : rule
-        # plane     39 : wave
-        # plane     40 : komi/20
-        # plane     41 : -komi/20
-        # plane     42 : intersections/361
-        # plane     43 : fill ones
+        # planes 26-29 : pass-alive and pass-dead area
+        # planes 30-37 : strings with 1, 2, 3, 4, 5, 6, 7 and 8 or more liberties
+        # planes 38-41 : ladder features
+        # planes 42-43 : stones capturable in a ladder 1 and 2 moves ago
+        # plane     44 : min(liberties, 24)/24 on stones
+        # plane     45 : rule
+        # planes 46-50 : taxes, button and capture, always 0
+        # plane     51 : wave
+        # plane     52 : komi/20
+        # plane     53 : -komi/20
+        # plane     54 : intersections/361
+        # plane     55 : fill ones
         our_color = self.to_move
         opp_color = (self.to_move + 1) % 2
         past_moves = min(8, len(self.history_state))
@@ -748,39 +761,41 @@ class Board(object):
                     elif ownermap[self.vertex_to_index(v)] == opp_color:
                         features[28, self.vertex_to_feature_index(v)] = 1
 
-        # planes 30-33
-        for i in range(4):
-            for v in range(self.num_vertices):
-                c = self.state[v]
-                if (c == BLACK or c == WHITE) and \
-                       self.sl[self.id[v]].lib_cnt == i+1:
-                    features[29+i, self.vertex_to_feature_index(v)] = 1
+        # planes 30-37 and 44
+        for v in range(self.num_vertices):
+            c = self.state[v]
+            if c == BLACK or c == WHITE:
+                lib_cnt = self.sl[self.id[v]].lib_cnt
+                features[29 + min(lib_cnt, 8) - 1, self.vertex_to_feature_index(v)] = 1
+                features[43, self.vertex_to_feature_index(v)] = min(lib_cnt, 24) / 24.
 
-        # planes 34-37
+        # planes 38-41
         laddermap = self._get_ladder_map()
         for v in range(self.num_vertices):
-            if self.state[v] != INVLD:
-                if laddermap[v] == LADDER_DEAD:
-                    features[33, self.vertex_to_feature_index(v)] = 1
-                elif laddermap[v] == LADDER_ESCP:
-                    features[34, self.vertex_to_feature_index(v)] = 1
-                elif laddermap[v] == LADDER_ATAR:
-                    features[35, self.vertex_to_feature_index(v)] = 1
-                elif laddermap[v] == LADDER_TAKE:
-                    features[36, self.vertex_to_feature_index(v)] = 1
+            for i, ladder in enumerate([LADDER_DEAD, LADDER_ESCP, LADDER_ATAR, LADDER_TAKE]):
+                if laddermap[v] & (1 << ladder):
+                    features[37 + i, self.vertex_to_feature_index(v)] = 1
 
-        # planes 38-43
+        # planes 42-43
+        capturable = (1 << LADDER_DEAD) | (1 << LADDER_ESCP)
+        for p in range(2):
+            past_laddermap = self._get_past_board(p + 1)._get_ladder_map()
+            for v in range(self.num_vertices):
+                if past_laddermap[v] & capturable:
+                    features[41 + p, self.vertex_to_feature_index(v)] = 1
+
+        # planes 45-55
         side_komi = self.komi if our_color == BLACK else -self.komi
         scoring = self._get_scoring_rule_val()
         wave = self._get_wave_val()
         for v in range(self.num_vertices):
             if self.state[v] != INVLD:
-                features[37, self.vertex_to_feature_index(v)] = scoring
-                features[38, self.vertex_to_feature_index(v)] = wave
-                features[39, self.vertex_to_feature_index(v)] = side_komi/20.
-                features[40, self.vertex_to_feature_index(v)] = -side_komi/20.
-                features[41, self.vertex_to_feature_index(v)] = self.num_intersections/361.
-                features[42, self.vertex_to_feature_index(v)] = 1.
+                features[44, self.vertex_to_feature_index(v)] = scoring
+                features[50, self.vertex_to_feature_index(v)] = wave
+                features[51, self.vertex_to_feature_index(v)] = side_komi/20.
+                features[52, self.vertex_to_feature_index(v)] = -side_komi/20.
+                features[53, self.vertex_to_feature_index(v)] = self.num_intersections/361.
+                features[54, self.vertex_to_feature_index(v)] = 1.
 
         return np.reshape(features, (INPUT_CHANNELS, BOARD_SIZE, BOARD_SIZE))
 
@@ -1401,9 +1416,12 @@ class SgfGame:
             self.board_history.clear()
             self.board_history.append(self.last_board.copy())
         elif key == "RU":
-            if val.lower() == "chinese" or val.lower() == "area":
+            # A rule name or a rule set such as scoring=territory,tax=seki.
+            rule = val.lower()
+            scoring = dict(kv.split("=", 1) for kv in rule.split(",") if "=" in kv).get("scoring", rule)
+            if scoring == "chinese" or scoring == "area":
                 self.last_board.scoring_rule = SCORING_AREA
-            elif val.lower() == "japanese" or val.lower() == "territory":
+            elif scoring == "japanese" or scoring == "territory":
                 self.last_board.scoring_rule = SCORING_TERRITORY
             self.board_history.clear()
             self.board_history.append(self.last_board.copy())
@@ -1873,14 +1891,14 @@ class PrintUtils:
         for y in range(board_size):
             for x in range(board_size):
                 ladder = laddermap[self._board.get_vertex(x, y)]
-                if ladder == LADDER_ATAR:
-                    val = 0.2
-                elif ladder == LADDER_TAKE:
-                    val = 0.4
-                elif ladder == LADDER_ESCP:
-                    val = 0.8
-                elif ladder == LADDER_DEAD:
+                if ladder & (1 << LADDER_DEAD):
                     val = 1.0
+                elif ladder & (1 << LADDER_ESCP):
+                    val = 0.8
+                elif ladder & (1 << LADDER_TAKE):
+                    val = 0.4
+                elif ladder & (1 << LADDER_ATAR):
+                    val = 0.2
                 else:
                     val = 0.0
                 out += "COLOR {} {}\n".format(value_to_code(val), self._get_move_text(x, y))

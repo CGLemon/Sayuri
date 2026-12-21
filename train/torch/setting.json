@@ -2,6 +2,8 @@
     "NeuralNetwork" : {
         "NNType" : "Residual",
         "MaxBoardSize" : 19,
+        "EncoderVersion" : 3,
+        "OutputsVersion" : 2,
         "ResidualChannels" : 64,
         "PolicyExtract" : 16,
         "ValueExtract" : 16,

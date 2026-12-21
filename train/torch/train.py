@@ -272,8 +272,8 @@ class TrainingPipe():
             return round(scale * c * (1 + beta * (math.pow(N/c, alpha) - 1) / alpha))
 
         self._stream_loader = StreamLoader()
-        self._stream_parser = StreamParser(self.down_sample_rate, self.policy_surprise_factor)
-        self._batch_gen = BatchGenerator(self.cfg.boardsize, self.cfg.input_channels)
+        self._stream_parser = StreamParser(self.down_sample_rate, self.cfg.encoder_version, self.policy_surprise_factor)
+        self._batch_gen = BatchGenerator(self.cfg.boardsize, self.cfg.encoder_version)
 
         self.num_all_chunks = len(gather_filenames(self.train_dir, suffix=DATA_FILE_SUFFIX)) + self.add_to_total_chunks
         if not self.chunks_increasing_c is None:

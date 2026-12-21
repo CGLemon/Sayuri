@@ -9,18 +9,21 @@ Once your data is ready, execute the training script
 
     $ python3 torch/train.py -j sl-setting.json
 
+The ```EncoderVersion``` (2 or 3, 3 by default) and ```OutputsVersion``` (2 by default) in the ```NeuralNetwork``` block set the input planes and the output heads of the network, and the exported weights record both. Training stops with an error at a record whose version is not the ```EncoderVersion```.
+
 The total number of chunks in the names of the checkpoint and weights files is the number of npz files in ```TrainDirectory``` plus ```AddToTotalChunks``` in the ```Train``` block (0 by default). After deleting old data, set ```AddToTotalChunks``` to the number of deleted npz files so that the total does not go down.
 
 ## Training Data
 
 Self-play writes one npz file per game, ```tdata/<HASH>/game_N.npz``` for training and ```vdata/<HASH>/game_N.npz``` for validation, and sends each record to ```vdata``` with a 10% chance. Both files are written even when they hold no record. The GTP command ```dump_training_buffer <file>``` writes the same format and overwrites the file. With ```-DUSE_ZLIB=1``` the arrays are compressed.
 
-Each file holds the arrays below. N is the number of records and A is the number of intersections of the board.
+Each file holds the arrays below. N is the number of records and A is the number of intersections of the board. The records have the input planes of the encoder version of the network that played, or of encoder 3 when the engine has no weights.
 
 | Array | Type | Shape | Content |
 | --- | --- | --- | --- |
-| `version` | int32 | `[]` | The data version, 2. |
-| `planes` | uint8 | `[N, 37, ceil(A/8)]` | The binary input planes, each packed in the bit order of `numpy.packbits`. The last 6 input planes are rebuilt from `globals` when reading. |
+| `version` | int32 | `[]` | The data version, which is the encoder version: 2 or 3. |
+| `planes` | uint8 | `[N, B, ceil(A/8)]` | The first B input planes, 37 for encoder 2 and 43 for encoder 3, each packed in the bit order of `numpy.packbits`. The other 6 (encoder 2) or 12 (encoder 3) input planes are rebuilt from `globals` and `liberties` when reading. |
+| `liberties` | uint8 | `[N, A]` | Encoder 3 only: the liberties of the string on each point, at most 255, and 0 on an empty point. |
 | `globals` | float32 | `[N, 10]` | Board size, komi with the penalty (not flipped for the side to move), scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group` and `tax_boundary` (1 if the rule has the tax), 1 if the button is not taken yet (0 without the button), and `capture` (the points of each captured stone). |
 | `policy` | float32 | `[N, 2, A+1]` | The policy of this move and of the next move, pass last. |
 | `ownership` | int8 | `[N, A]` | The final ownership from the side to move: 1, 0 or -1. |

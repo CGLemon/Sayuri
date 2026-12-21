@@ -2,6 +2,9 @@ import json
 import os
 import torch
 
+# The input channels of each encoder version that the training supports.
+INPUT_CHANNELS = { 2 : 43, 3 : 55 }
+
 class Config:
     def __init__(self, inputs, is_file=True):
         if is_file:
@@ -82,7 +85,9 @@ class Config:
         self.boardsize = network.get("MaxBoardSize", 19)
         self.nntype = network.get("NNType", None)
         self.activation = network.get("Activation", "relu")
-        self.input_channels = network.get("InputChannels", 43)
+        self.encoder_version = network.get("EncoderVersion", 3)
+        self.outputs_version = network.get("OutputsVersion", 2)
+        self.input_channels = INPUT_CHANNELS.get(self.encoder_version, None)
         self.residual_channels = network.get("ResidualChannels", None)
 
         self.policy_head_type = network.get("PolicyHeadType", { "Type" : "Normal" })

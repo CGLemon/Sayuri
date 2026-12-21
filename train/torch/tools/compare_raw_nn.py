@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Run the same positions on pysayuri (raw_nn, the .pt weights) and the C++
-# engines (sayuri-raw_nn 0, the .txt weights, fp32 without winograd by
-# default), then compare the network outputs.
+# Run the same positions on the C++ engines (sayuri-raw_nn 0, the .txt weights,
+# fp32 without winograd by default) and on the python network (the .pt weights),
+# which takes the planes the engine prints with sayuri-raw_planes 0, then compare
+# the network outputs.
 # Run it from train/torch as a module: python3 -m tools.compare_raw_nn
 import argparse
 import shlex
@@ -10,23 +11,32 @@ import sys
 
 import numpy as np
 
+from common.config import Config
+from common.status_dict import StatusDict
+from pysayuri import NetworkWrap, BOARD_SIZE
+
 ENGINE_ARGS = "--no-winograd --no-fp16 -t 1"
 
 # The smaller boards check the padding and mask path of the python network,
-# which always runs on the 19x19 planes.
+# which always runs on the 19x19 planes. The rule sets fill the rule planes.
 POSITIONS = [
-    ("19x19 empty", 19, []),
+    ("19x19 empty", 19, [], None),
     ("19x19 opening", 19, [
-        "B Q16", "W D4", "B Q3", "W D16", "B R10", "W C10", "B K10", "W K4", "B O4"]),
-    ("13x13 opening", 13, ["B D4", "W K10", "B K4", "W D10", "B G7"]),
-    ("9x9 empty", 9, []),
-    ("9x9 opening", 9, ["B E5", "W C3", "B G7", "W C7", "B G3", "W E3"]),
+        "B Q16", "W D4", "B Q3", "W D16", "B R10", "W C10", "B K10", "W K4", "B O4"], None),
+    ("13x13 opening", 13, ["B D4", "W K10", "B K4", "W D10", "B G7"], None),
+    ("9x9 empty", 9, [], None),
+    ("9x9 opening", 9, ["B E5", "W C3", "B G7", "W C7", "B G3", "W E3"], None),
+    ("9x9 territory", 9, ["B E5", "W C3", "B G7", "W C7", "B G3"], "scoring=territory,tax=seki"),
+    ("13x13 rule set", 13, ["B D4", "W K10", "B K4", "W D10"],
+        "scoring=area,tax=group+boundary,button=true,capture=2"),
 ]
 
-def make_commands(board_size, moves, raw_cmd):
+def make_commands(board_size, moves, rule_set):
     cmds = ["boardsize {}".format(board_size), "komi 7.5", "clear_board"]
+    if rule_set:
+        cmds.append("sayuri-setoption name rule set value {}".format(rule_set))
     cmds += ["play {}".format(m) for m in moves]
-    cmds += [raw_cmd, "quit"]
+    cmds += ["sayuri-raw_planes 0", "sayuri-raw_nn 0", "quit"]
     return "\n".join(cmds) + "\n"
 
 def read_grid(lines, idx, board_size):
@@ -36,42 +46,14 @@ def read_grid(lines, idx, board_size):
         idx += 1
     return np.array(grid), idx
 
-def run_python(pt, board_size, moves):
-    # The child inherits the cwd, train/torch, so -m finds pysayuri.
-    proc = subprocess.run(
-        [sys.executable, "-m", "pysayuri", "-c", pt],
-        input=make_commands(board_size, moves, "raw_nn"),
-        capture_output=True, text=True, timeout=600)
+def to_grid(values, board_size):
+    # The engine prints the grids from the top row, and the index 0 is A1.
+    return np.flipud(np.reshape(values[:board_size * board_size], (board_size, board_size)))
 
-    # The raw_nn of pysayuri prints the outputs to stderr.
-    lines = [l.rstrip() for l in proc.stderr.splitlines()]
-    out = dict()
-    idx = 0
-    while idx < len(lines):
-        l = lines[idx]
-        if l.startswith("winrate="):
-            out["winrate"] = float(l.split()[1][:-1]) / 100
-        elif l.startswith("drawrate="):
-            out["drawrate"] = float(l.split()[1][:-1]) / 100
-        elif l.startswith("score="):
-            out["score"] = float(l.split()[1])
-        elif l.startswith("policy="):
-            out["policy"], idx = read_grid(lines, idx + 1, board_size)
-            continue
-        elif l.startswith("pass policy="):
-            out["pass"] = float(l.split()[2])
-        elif l.startswith("ownership="):
-            out["ownership"], idx = read_grid(lines, idx + 1, board_size)
-            continue
-        idx += 1
-    if len(out) != 6:
-        raise Exception("the pysayuri output is broken:\n" + proc.stderr)
-    return out
-
-def run_cpp(engine, txt, engine_args, board_size, moves):
+def run_cpp(engine, txt, engine_args, board_size, moves, rule_set):
     proc = subprocess.run(
         [engine, "-w", txt] + shlex.split(engine_args),
-        input=make_commands(board_size, moves, "sayuri-raw_nn 0"),
+        input=make_commands(board_size, moves, rule_set),
         capture_output=True, text=True, timeout=600)
 
     lines = [l.rstrip() for l in proc.stdout.splitlines()]
@@ -80,7 +62,13 @@ def run_cpp(engine, txt, engine_args, board_size, moves):
     idx = 0
     while idx < len(lines):
         l = lines[idx]
-        if l.startswith("wdl winrate:"):
+        if l.startswith("input channels:"):
+            channels = int(l.split(":")[1])
+            rows = lines[idx + 2:idx + 2 + channels]
+            out["planes"] = np.array([[float(v) for v in r.split()] for r in rows])
+            idx += 2 + channels
+            continue
+        elif l.startswith("wdl winrate:"):
             out["winrate"] = float(l.split(":")[1])
         elif l.startswith("draw probability:"):
             out["drawrate"] = float(l.split(":")[1])
@@ -95,9 +83,38 @@ def run_cpp(engine, txt, engine_args, board_size, moves):
             out["ownership"], idx = read_grid(lines, idx + 1, board_size)
             continue
         idx += 1
-    if len(out) != 6:
+    if len(out) != 7:
         raise Exception("the C++ output is broken:\n" + proc.stdout + proc.stderr)
     return out
+
+def load_network(pt):
+    status_dict = StatusDict()
+    status_dict.load(pt)
+    cfg = Config(status_dict.fancy_get(StatusDict.JSON_KEY), is_file=False)
+    cfg.boardsize = BOARD_SIZE
+    net = NetworkWrap(cfg)
+    status_dict.load_module(StatusDict.MODEL_KEY, net)
+    net.eval()
+    return net
+
+def run_python(net, planes, board_size):
+    channels = planes.shape[0]
+    if channels != net.input_channels:
+        raise Exception("the engine gives {} planes, but the network takes {}".format(
+                            channels, net.input_channels))
+    features = np.zeros((channels, BOARD_SIZE, BOARD_SIZE), dtype=np.float32)
+    features[:, 0:board_size, 0:board_size] = np.reshape(planes, (channels, board_size, board_size))
+
+    pred = net.get_output_without_batch(features, board_size=board_size, as_numpy=True)
+    wdl = pred["wdl"]
+    return {
+        "winrate" : (wdl[0] - wdl[2] + 1) / 2,
+        "drawrate" : wdl[1],
+        "score" : pred["all_scores"][0],
+        "policy" : to_grid(pred["prob"], board_size),
+        "pass" : pred["prob"][-1],
+        "ownership" : to_grid(pred["ownership"], board_size),
+    }
 
 def is_saturated(out):
     # The saturated outputs are equal whether the network is correct or not.
@@ -124,22 +141,23 @@ def main(args):
             raise Exception("the engine should be <name>=<path>")
         engines.append(e.split("=", 1))
 
+    net = load_network(args.pt)
     all_pass = True
-    for title, board_size, moves in POSITIONS:
-        py = run_python(args.pt, board_size, moves)
-        print("== {} | py winrate={:.6f} drawrate={:.6f} score={:.6f} pass={:.6f}".format(
-                  title, py["winrate"], py["drawrate"], py["score"], py["pass"]))
-        if is_saturated(py):
-            all_pass = False
-            print("   SATURATED, lower --noise or --weight-scale of gen_random_weights.py")
-            continue
-
+    for title, board_size, moves, rule_set in POSITIONS:
+        print("== {}".format(title))
         for name, engine in engines:
-            cc = run_cpp(engine, args.txt, args.engine_args, board_size, moves)
+            cc = run_cpp(engine, args.txt, args.engine_args, board_size, moves, rule_set)
+            py = run_python(net, cc["planes"], board_size)
+            if is_saturated(py):
+                all_pass = False
+                print("   {:10s} SATURATED, lower --noise or --weight-scale of gen_random_weights.py".format(name))
+                continue
+
             diffs = compute_diffs(py, cc)
             ok = all(v <= args.tol for v in diffs.values())
             all_pass &= ok
-            print("   {:10s} {} | ".format(name, "PASS" if ok else "FAIL") +
+            print("   {:10s} {} | py winrate={:.6f} score={:.6f} | ".format(
+                      name, "PASS" if ok else "FAIL", py["winrate"], py["score"]) +
                   " ".join("{}={:.2e}".format(k, v) for k, v in diffs.items()))
             if args.dump and not ok:
                 np.set_printoptions(precision=6, suppress=True, linewidth=200)
@@ -150,7 +168,7 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--pt", metavar="<string>", required=True,
-                        help="The .pt weights for pysayuri.", type=str)
+                        help="The .pt weights for the python network.", type=str)
     parser.add_argument("--txt", metavar="<string>", required=True,
                         help="The .txt weights for the C++ engine.", type=str)
     parser.add_argument("--engine", metavar="<name=path>", action="append", required=True,

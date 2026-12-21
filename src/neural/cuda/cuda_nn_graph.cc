@@ -5,7 +5,6 @@
 #include <stdexcept>
 
 #include "neural/cuda/cuda_kernels.h"
-#include "neural/encoder.h"
 #include "utils/log.h"
 #include "utils/option.h"
 
@@ -1168,13 +1167,13 @@ void NNGraph::FillOutputs(const std::vector<float>& batch_prob,
                           std::vector<OutputResult>& batch_output_result) {
     const int batch_size = batch_output_result.size();
     const auto num_intersections = board_size_ * board_size_;
-    const auto encoder_version = Encoder::GetEncoderVersion(weights_->version);
+    const auto outputs_version = weights_->outputs_version;
     const auto probabilities_channels = weights_->probabilities_channels;
     const auto pass_probability_outputs = weights_->pass_probability_outputs;
     const auto value_misc_outputs = weights_->value_misc_outputs;
     const auto ownership_channels = weights_->ownership_channels;
 
-    if (encoder_version == 1) {
+    if (outputs_version == 1) {
         for (int b = 0; b < batch_size; ++b) {
             auto& output_result = batch_output_result[b];
             const auto& input = batch_input[b];
@@ -1202,7 +1201,7 @@ void NNGraph::FillOutputs(const std::vector<float>& batch_prob,
             output_result.komi = input.komi;
             output_result.fp16 = handles_.fp16;
         }
-    } else if (encoder_version == 2) {
+    } else if (outputs_version == 2) {
         for (int b = 0; b < batch_size; ++b) {
             auto& output_result = batch_output_result[b];
             const auto& input = batch_input[b];

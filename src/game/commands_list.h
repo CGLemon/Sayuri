@@ -92,6 +92,8 @@ static std::vector<std::string> kGtpCommandsList = {
 
     "sayuri-planes",
 
+    "sayuri-raw_planes",
+
     "sayuri-raw_nn",
 
     "sayuri-setoption",

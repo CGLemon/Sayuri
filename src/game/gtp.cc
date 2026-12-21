@@ -599,7 +599,20 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
 
         if (symmetry <= 8 && symmetry >= 0) {
             out << GtpSuccess(Encoder::Get().GetPlanesString(
-                agent_->GetState(), symmetry, agent_->GetNetwork().GetVersion()));
+                agent_->GetState(), symmetry, agent_->GetNetwork().GetEncoderVersion()));
+        } else {
+            out << GtpFail("symmetry must be from 0 to 7");
+        }
+    } else if (const auto res = spt.Find("sayuri-raw_planes", 0)) {
+        int symmetry = Symmetry::kIdentitySymmetry;
+
+        if (const auto symm = spt.GetWord(1)) {
+            symmetry = symm->Get<int>(-1);
+        }
+
+        if (symmetry < Symmetry::kNumSymmetris && symmetry >= 0) {
+            out << GtpSuccess(Encoder::Get().GetRawPlanesString(
+                agent_->GetState(), symmetry, agent_->GetNetwork().GetEncoderVersion()));
         } else {
             out << GtpFail("symmetry must be from 0 to 7");
         }

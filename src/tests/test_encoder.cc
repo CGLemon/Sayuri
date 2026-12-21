@@ -1,0 +1,217 @@
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "game/game_state.h"
+#include "game/rule_set.h"
+#include "game/symmetry.h"
+#include "game/types.h"
+#include "neural/encoder.h"
+#include "tests/board_rows.h"
+#include "tests/unitest.h"
+
+namespace {
+
+using Moves = std::vector<std::pair<std::string, int>>;
+
+GameState MakeState(const int board_size, const std::string& rule_set, const Moves& moves) {
+    GameState state;
+    state.Reset(board_size, 7.5f, RuleSet::FromText(rule_set));
+    for (const auto& [move, color] : moves) {
+        state.PlayMove(state.TextToVertex(move), color);
+    }
+    return state;
+}
+
+float PlaneAt(const GameState& state,
+              const int encoder_version,
+              const int plane,
+              const std::string& point) {
+    const auto planes =
+        Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, encoder_version);
+    return planes[plane * state.GetNumIntersections() + IndexOf(state.board_, point)];
+}
+
+} // namespace
+
+UNITEST(Encoder, SendTwoReturnOneMarksTheSuperkoPoint) {
+    // Black C5 sends two stones, white E5 takes them, and black D5 would take one
+    // back into the position before C5.
+    const auto state = MakeState(5,
+                                 "chinese",
+                                 {{"D5", kBlack},
+                                  {"E4", kBlack},
+                                  {"B5", kWhite},
+                                  {"C4", kWhite},
+                                  {"D4", kWhite},
+                                  {"C5", kBlack},
+                                  {"E5", kWhite}});
+
+    EXPECT_EQ(PlaneAt(state, 3, 24, "D5"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 24, "C5"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 2, 24, "D5"), 0.f);
+}
+
+UNITEST(Encoder, SimpleKoStaysOnTheKoPlane) {
+    // Black C2 takes B2, so white may not take back at B2 at once.
+    const auto state = MakeState(5,
+                                 "chinese",
+                                 {{"B3", kBlack},
+                                  {"A2", kBlack},
+                                  {"B1", kBlack},
+                                  {"C3", kWhite},
+                                  {"B2", kWhite},
+                                  {"D2", kWhite},
+                                  {"C1", kWhite},
+                                  {"C2", kBlack}});
+
+    EXPECT_EQ(PlaneAt(state, 3, 24, "B2"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 2, 24, "B2"), 1.f);
+}
+
+UNITEST(Encoder, EncoderThreeHasEightLibertyPlanes) {
+    const auto state = MakeState(19,
+                                 "chinese",
+                                 {{"T1", kBlack},
+                                  {"S1", kWhite},
+                                  {"A1", kBlack},
+                                  {"F16", kWhite},
+                                  {"K16", kBlack},
+                                  {"D16", kBlack},
+                                  {"E16", kBlack},
+                                  {"Q16", kBlack},
+                                  {"R16", kBlack},
+                                  {"K10", kBlack},
+                                  {"L10", kBlack},
+                                  {"L11", kBlack},
+                                  {"D4", kBlack},
+                                  {"E4", kBlack},
+                                  {"F4", kBlack},
+                                  {"K4", kBlack},
+                                  {"L4", kBlack},
+                                  {"M4", kBlack},
+                                  {"N4", kBlack}});
+
+    EXPECT_EQ(PlaneAt(state, 3, 29, "T1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 30, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 30, "S1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 31, "F16"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 32, "K16"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 33, "D16"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 34, "Q16"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 35, "K10"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 36, "E4"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 36, "K4"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 34, "K4"), 0.f);
+
+    // Encoder 2 marks the strings with 1 to 4 liberties only.
+    EXPECT_EQ(PlaneAt(state, 2, 32, "K16"), 1.f);
+    for (int plane = 29; plane <= 32; ++plane) {
+        EXPECT_EQ(PlaneAt(state, 2, plane, "Q16"), 0.f);
+    }
+}
+
+UNITEST(Encoder, LibertyRatioIsCappedAtTwentyFour) {
+    auto moves = Moves{{"D4", kBlack}};
+    for (const auto column : std::string{"ABCDEFGHJKLMNOPQRST"}) {
+        moves.emplace_back(std::string{column} + "10", kBlack);
+    }
+    const auto state = MakeState(19, "chinese", moves);
+
+    EXPECT_NEAR(PlaneAt(state, 3, 43, "D4"), 1.f / 6.f, 1e-6f);
+    EXPECT_EQ(PlaneAt(state, 3, 43, "K10"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 43, "E5"), 0.f);
+}
+
+UNITEST(Encoder, LadderHistoryMarksTheLadderStonesOfOneAndTwoMovesAgo) {
+    // A1 can be chased along the edge after black A1, and is in atari after white B1.
+    auto state = MakeState(9, "chinese", {{"A1", kBlack}, {"B1", kWhite}});
+
+    EXPECT_EQ(PlaneAt(state, 3, 41, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 41, "A2"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 42, "A1"), 0.f);
+
+    state.PlayMove(kPass, kBlack);
+    state.PlayMove(state.TextToVertex("A2"), kWhite);
+
+    EXPECT_EQ(PlaneAt(state, 3, 37, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 41, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 42, "A1"), 1.f);
+}
+
+UNITEST(Encoder, LadderHistoryUsesTheNearestBoardWhenTheHistoryIsShort) {
+    auto state = MakeState(9, "chinese", {});
+    state.AppendMove(state.TextToVertex("B1"), kWhite);
+    state.AppendMove(state.TextToVertex("A1"), kBlack);
+
+    EXPECT_EQ(PlaneAt(state, 3, 41, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 42, "A1"), 1.f);
+
+    state.PlayMove(state.TextToVertex("A2"), kWhite);
+
+    EXPECT_EQ(PlaneAt(state, 3, 41, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 42, "A1"), 1.f);
+}
+
+UNITEST(Encoder, RulePlanesFollowTheRuleSet) {
+    auto state = MakeState(9, "scoring=area,tax=seki+group+boundary,button=true,capture=1.5", {});
+
+    EXPECT_EQ(PlaneAt(state, 3, 44, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 45, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 46, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 47, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 48, "A1"), 1.f);
+    EXPECT_NEAR(PlaneAt(state, 3, 49, "A1"), 0.075f, 1e-6f);
+
+    state.PlayMove(kPass, kBlack);
+    EXPECT_EQ(PlaneAt(state, 3, 48, "A1"), 0.f);
+
+    const auto japanese = MakeState(9, "japanese", {});
+    EXPECT_EQ(PlaneAt(japanese, 3, 44, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(japanese, 3, 45, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(japanese, 3, 46, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(japanese, 3, 47, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(japanese, 3, 48, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(japanese, 3, 49, "A1"), 0.f);
+}
+
+UNITEST(Encoder, WavePlaneIsZeroUnlessTheCaptureIsEven) {
+    // On 9x9 the nearest drawable komi below 7.5 is 7.
+    const auto even = MakeState(9, "scoring=area,capture=2", {});
+    const auto odd = MakeState(9, "scoring=area,capture=1", {});
+
+    EXPECT_NEAR(PlaneAt(even, 3, 49, "A1"), 0.1f, 1e-6f);
+    EXPECT_NEAR(PlaneAt(even, 3, 50, "A1"), 0.5f, 1e-6f);
+    EXPECT_EQ(PlaneAt(odd, 3, 50, "A1"), 0.f);
+}
+
+UNITEST(Encoder, KomiPlanesTakeThePenaltyFromTheSideToMove) {
+    auto state = MakeState(9, "scoring=area,button=true", {});
+
+    EXPECT_NEAR(PlaneAt(state, 3, 51, "E5"), 0.375f, 1e-6f);
+    EXPECT_NEAR(PlaneAt(state, 3, 52, "E5"), -0.375f, 1e-6f);
+    EXPECT_NEAR(PlaneAt(state, 3, 53, "E5"), 81.f / 361.f, 1e-6f);
+    EXPECT_EQ(PlaneAt(state, 3, 54, "E5"), 1.f);
+
+    // Black takes the button for 0.5 points, and white is to move.
+    state.PlayMove(kPass, kBlack);
+    EXPECT_NEAR(PlaneAt(state, 3, 51, "E5"), -0.35f, 1e-6f);
+    EXPECT_NEAR(PlaneAt(state, 3, 52, "E5"), 0.35f, 1e-6f);
+}
+
+UNITEST(Encoder, TerritoryLeavesTheAreaPlanesEmpty) {
+    const auto moves = Moves{{"E5", kBlack}, {"pass", kWhite}};
+    const auto area = MakeState(9, "chinese", moves);
+    const auto territory = MakeState(9, "japanese", moves);
+
+    EXPECT_EQ(PlaneAt(area, 3, 27, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(territory, 3, 27, "A1"), 0.f);
+}
+
+UNITEST(Encoder, EncoderVersionGivesTheNumberOfPlanes) {
+    const auto state = MakeState(9, "chinese", {});
+
+    EXPECT_EQ(Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, 3).size(), 55u * 81u);
+    EXPECT_EQ(Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, 2).size(), 43u * 81u);
+    EXPECT_EQ(Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, 1).size(), 38u * 81u);
+}

@@ -8,6 +8,16 @@
 #include "neural/description.h"
 #include "utils/splitter.h"
 
+struct NetworkVersions {
+    int network;
+    int encoder;
+    int outputs;
+};
+
+// Throws std::runtime_error when a v6 network lacks EncoderVersion or OutputsVersion,
+// or when a version is not supported.
+NetworkVersions ReadNetworkVersions(const std::unordered_map<std::string, std::string>& netinfo);
+
 class DNNLoader {
 public:
     static DNNLoader& Get();

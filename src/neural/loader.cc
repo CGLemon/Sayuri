@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "neural/activation.h"
+#include "neural/encoder.h"
 #include "neural/network_basic.h"
 #include "utils/filesystem.h"
 #include "utils/format.h"
@@ -17,6 +18,57 @@
 #ifdef USE_FAST_PARSER
 #include "fast_float.h"
 #endif
+
+NetworkVersions ReadNetworkVersions(const std::unordered_map<std::string, std::string>& netinfo) {
+    auto versions = NetworkVersions{1, 1, 1};
+
+    if (const auto it = netinfo.find("Version"); it != std::end(netinfo)) {
+        versions.network = std::stoi(it->second);
+
+        // v1: First network structure. Support for ResidualBlock
+        //     and BottleneckBlock.
+        //
+        // v2: Fixed the batch normalize layer weights
+        //     format. There are some error in the gammas
+        //     compression process.
+        //
+        // v3: Add more output heads.
+        //
+        // v4: Add support for MixerBlock and more activation
+        //     function.
+        //
+        // v5: Add support for NestedBottleneckBlock and RepLK
+        //     policy head.
+        //
+        // v6: Add support for TransformerBlock. Record the encoder
+        //     and outputs versions.
+    }
+
+    if (versions.network >= 7) {
+        throw std::runtime_error{"do not support this version"};
+    } else if (versions.network == 6) {
+        const auto Read = [&](const std::string& key) {
+            const auto it = netinfo.find(key);
+            if (it == std::end(netinfo)) {
+                throw std::runtime_error{Format("the v6 network should have %s", key.c_str())};
+            }
+            return std::stoi(it->second);
+        };
+        versions.encoder = Read("EncoderVersion");
+        versions.outputs = Read("OutputsVersion");
+    } else if (versions.network >= 3) {
+        versions.encoder = 2;
+        versions.outputs = 2;
+    }
+
+    if (Encoder::GetInputChannels(versions.encoder) == 0) {
+        throw std::runtime_error{"do not support this encoder version"};
+    }
+    if (versions.outputs != 1 && versions.outputs != 2) {
+        throw std::runtime_error{"do not support this outputs version"};
+    }
+    return versions;
+}
 
 DNNLoader& DNNLoader::Get() {
     static DNNLoader lodaer;
@@ -203,7 +255,6 @@ void DNNLoader::CheckMisc(NetInfo& netinfo, NetStack& netstack, NetStruct& netst
     };
 
     use_binary_ = false;
-    weights_->version = 1;
 
     if (!NotFound(netinfo, "FloatType")) {
         if (netinfo["FloatType"] == "float32bin") {
@@ -211,39 +262,18 @@ void DNNLoader::CheckMisc(NetInfo& netinfo, NetStack& netstack, NetStruct& netst
         }
     }
 
-    if (!NotFound(netinfo, "Version")) {
-        weights_->version = std::stoi(netinfo["Version"]);
+    const auto versions = ReadNetworkVersions(netinfo);
+    weights_->version = versions.network;
+    weights_->encoder_version = versions.encoder;
+    weights_->outputs_version = versions.outputs;
+    weights_->input_channels = Encoder::GetInputChannels(versions.encoder);
 
-        // v1: First network structure. Support for ResidualBlock
-        //     and BottleneckBlock.
-        //
-        // v2: Fixed the batch normalize layer weights
-        //     format. There are some error in the gammas
-        //     compression process.
-        //
-        // v3: Add more output heads.
-        //
-        // v4: Add support for MixerBlock and more activation
-        //     function.
-        //
-        // v5: Add support for NestedBottleneckBlock and RepLK
-        //     policy head.
-        //
-        // v6: Add support for TransformerBlock.
-    }
-
-    if (weights_->version >= 7) {
-        throw std::runtime_error{"do not support this version"};
-    } else if (weights_->version >= 3) {
-        // v6 ~ v3
-        weights_->input_channels = 43;
+    if (versions.outputs == 2) {
         weights_->probabilities_channels = 5;
         weights_->pass_probability_outputs = 5;
         weights_->ownership_channels = 1;
         weights_->value_misc_outputs = 15;
     } else {
-        // v2 ~ v1
-        weights_->input_channels = 38;
         weights_->probabilities_channels = 1;
         weights_->pass_probability_outputs = 1;
         weights_->ownership_channels = 1;
@@ -336,6 +366,8 @@ void DNNLoader::DumpInfo() const {
     auto out = std::ostringstream{};
 
     out << "Network Version: " << weights_->version << '\n';
+    out << "Encoder Version: " << weights_->encoder_version << '\n';
+    out << "Outputs Version: " << weights_->outputs_version << '\n';
     out << "Input Channels: " << weights_->input_channels << '\n';
     out << "Residual Blocks: " << weights_->residual_blocks << '\n';
     out << "Residual Channels: " << weights_->residual_channels << '\n';

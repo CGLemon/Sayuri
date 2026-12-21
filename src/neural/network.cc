@@ -166,7 +166,7 @@ Network::Result Network::DummyForward(const Network::Inputs& inputs) const {
 
 Network::Result
 Network::GetOutputInternal(const GameState& state, const int symmetry, PolicyBufferOffset offset) {
-    auto inputs = Encoder::Get().GetInputs(state, symmetry, GetVersion());
+    auto inputs = Encoder::Get().GetInputs(state, symmetry, GetEncoderVersion());
     if (offset == PolicyBufferOffset::kDefault) {
         inputs.offset = default_policy_offset_;
     } else {
@@ -470,8 +470,8 @@ PolicyBufferOffset Network::GetDefaultPolicyOffset() const {
     return default_policy_offset_;
 }
 
-int Network::GetVersion() const {
-    return pipe_->GetVersion();
+int Network::GetEncoderVersion() const {
+    return pipe_->GetEncoderVersion();
 }
 
 int Network::GetNumWorkers() const {

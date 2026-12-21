@@ -1,5 +1,6 @@
 #include "neural/encoder.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -12,14 +13,14 @@ Encoder& Encoder::Get() {
 }
 
 InputData
-Encoder::GetInputs(const GameState& state, const int symmetry, const int weights_version) const {
+Encoder::GetInputs(const GameState& state, const int symmetry, const int encoder_version) const {
     auto data = InputData{};
 
     data.board_size = state.GetBoardSize();
     data.side_to_move = state.GetToMove();
     data.komi = state.GetKomi();
 
-    auto planes = GetPlanes(state, symmetry, weights_version);
+    auto planes = GetPlanes(state, symmetry, encoder_version);
     auto plane_size = planes.size();
     auto it = std::begin(planes);
 
@@ -29,36 +30,36 @@ Encoder::GetInputs(const GameState& state, const int symmetry, const int weights
 }
 
 std::vector<float>
-Encoder::GetPlanes(const GameState& state, const int symmetry, const int weights_version) const {
+Encoder::GetPlanes(const GameState& state, const int symmetry, const int encoder_version) const {
 
     auto num_intersections = state.GetNumIntersections();
-    auto plane_size = num_intersections * GetInputChannels(weights_version);
+    auto plane_size = num_intersections * GetInputChannels(encoder_version);
     auto planes = std::vector<float>(plane_size, 0.f);
     auto it = std::begin(planes);
 
-    EncoderHistoryMove(state, it, weights_version);
-    it += GetHistoryMoves(weights_version) * 3 * num_intersections;
+    EncoderHistoryMove(state, it, encoder_version);
+    it += GetHistoryMoves(encoder_version) * 3 * num_intersections;
 
-    EncoderFeatures(state, it, weights_version);
-    it += GetNumFeatures(weights_version) * num_intersections;
+    EncoderFeatures(state, it, encoder_version);
+    it += GetNumFeatures(encoder_version) * num_intersections;
 
     assert(it == std::end(planes));
 
-    SymmetryPlanes(state, planes, symmetry, weights_version);
+    SymmetryPlanes(state, planes, symmetry, encoder_version);
 
     return planes;
 }
 
 std::string Encoder::GetPlanesString(const GameState& state,
                                      const int symmetry,
-                                     const int weights_version) const {
+                                     const int encoder_version) const {
     auto out = std::ostringstream{};
     const auto boardsize = state.GetBoardSize();
     const auto num_intersections = state.GetNumIntersections();
-    const auto input_channels = GetInputChannels(weights_version);
+    const auto input_channels = GetInputChannels(encoder_version);
 
-    auto planes = GetPlanes(state, symmetry, weights_version);
-    out << "encoder version: " << GetEncoderVersion(weights_version) << std::endl;
+    auto planes = GetPlanes(state, symmetry, encoder_version);
+    out << "encoder version: " << encoder_version << std::endl;
     for (int p = 0; p < input_channels; ++p) {
         out << "plane: " << (p + 1) << std::endl;
         for (int y = 0; y < boardsize; ++y) {
@@ -77,13 +78,33 @@ std::string Encoder::GetPlanesString(const GameState& state,
     return out.str();
 }
 
+std::string Encoder::GetRawPlanesString(const GameState& state,
+                                        const int symmetry,
+                                        const int encoder_version) const {
+    auto out = std::ostringstream{};
+    const auto num_intersections = state.GetNumIntersections();
+    const auto input_channels = GetInputChannels(encoder_version);
+    const auto planes = GetPlanes(state, symmetry, encoder_version);
+
+    out << "encoder version: " << encoder_version << std::endl
+        << "input channels: " << input_channels << std::endl
+        << "board size: " << state.GetBoardSize() << std::endl;
+    for (int p = 0; p < input_channels; ++p) {
+        for (int idx = 0; idx < num_intersections; ++idx) {
+            out << (idx == 0 ? "" : " ") << Format("%.9g", planes[p * num_intersections + idx]);
+        }
+        out << std::endl;
+    }
+    return out.str();
+}
+
 void Encoder::SymmetryPlanes(const GameState& state,
                              std::vector<float>& planes,
                              const int symmetry,
-                             const int weights_version) const {
+                             const int encoder_version) const {
     const auto boardsize = state.GetBoardSize();
     const auto num_intersections = state.GetNumIntersections();
-    const auto input_channels = GetInputChannels(weights_version);
+    const auto input_channels = GetInputChannels(encoder_version);
 
     auto buffer = std::vector<float>(num_intersections);
     auto planes_it = std::begin(planes);
@@ -135,9 +156,9 @@ void Encoder::FillMove(const Board* board, std::vector<float>::iterator move_it)
 
 void Encoder::EncoderHistoryMove(const GameState& state,
                                  std::vector<float>::iterator it,
-                                 const int weights_version) const {
+                                 const int encoder_version) const {
     auto move_num = state.GetMoveNumber();
-    auto past = std::min(move_num + 1, GetHistoryMoves(weights_version));
+    auto past = std::min(move_num + 1, GetHistoryMoves(encoder_version));
 
     auto num_intersections = state.GetNumIntersections();
 
@@ -173,13 +194,18 @@ void Encoder::FillKoMove(const Board* board, std::vector<float>::iterator ko_it)
     ko_it[index] = static_cast<float>(true);
 }
 
+void Encoder::FillSuperkoMoves(const GameState& state, std::vector<float>::iterator ko_it) const {
+    for (const auto vtx : state.GetSuperkoMoves()) {
+        ko_it[state.VertexToIndex(vtx)] = static_cast<float>(true);
+    }
+}
+
 void Encoder::FillArea(const Board* board,
                        const int to_move,
                        const int scoring,
                        std::vector<float>::iterator area_it,
-                       const int weights_version) const {
+                       const int encoder_version) const {
     const auto num_intersections = board->GetNumIntersections();
-    const auto encoder_version = GetEncoderVersion(weights_version);
 
     if (encoder_version == 1) {
         auto safe_area = std::vector<bool>(num_intersections, false);
@@ -190,7 +216,7 @@ void Encoder::FillArea(const Board* board,
                 area_it[index] = static_cast<float>(true);
             }
         }
-    } else if (encoder_version == 2) {
+    } else {
         if (scoring == kTerritory) {
             return;
         }
@@ -222,8 +248,12 @@ void Encoder::FillArea(const Board* board,
     }
 }
 
-void Encoder::FillLiberties(const Board* board, std::vector<float>::iterator liberties_it) const {
+void Encoder::FillLiberties(const Board* board,
+                            std::vector<float>::iterator liberties_it,
+                            const int encoder_version) const {
     const auto num_intersections = board->GetNumIntersections();
+    // The last plane of v3 also takes the strings with more liberties.
+    const auto num_planes = encoder_version == 3 ? 8 : 4;
 
     for (int index = 0; index < num_intersections; ++index) {
         auto vtx = board->IndexToVertex(index);
@@ -231,15 +261,12 @@ void Encoder::FillLiberties(const Board* board, std::vector<float>::iterator lib
 
         if (state == kBlack || state == kWhite) {
             auto liberties = board->GetLiberties(vtx);
-
-            if (liberties == 1) {
-                liberties_it[index + 0 * num_intersections] = static_cast<float>(true);
-            } else if (liberties == 2) {
-                liberties_it[index + 1 * num_intersections] = static_cast<float>(true);
-            } else if (liberties == 3) {
-                liberties_it[index + 2 * num_intersections] = static_cast<float>(true);
-            } else if (liberties == 4) {
-                liberties_it[index + 3 * num_intersections] = static_cast<float>(true);
+            if (encoder_version == 3) {
+                liberties = std::min(liberties, num_planes);
+            }
+            if (liberties <= num_planes) {
+                liberties_it[index + (liberties - 1) * num_intersections] =
+                    static_cast<float>(true);
             }
         }
     }
@@ -259,69 +286,91 @@ void Encoder::FillLadder(const Board* board, std::vector<float>::iterator ladder
     }
 }
 
-void Encoder::FillMisc(const Board* board,
-                       const int to_move,
-                       const int scoring,
-                       float wave,
-                       float komi,
-                       std::vector<float>::iterator misc_it,
-                       const int weights_version) const {
-    const auto num_intersections = board->GetNumIntersections();
-    const auto encoder_version = GetEncoderVersion(weights_version);
+void Encoder::FillLadderHistory(const GameState& state,
+                                std::vector<float>::iterator ladder_it) const {
+    const auto num_intersections = state.GetNumIntersections();
+    const auto capturable = LadderBit(kLadderDeath) | LadderBit(kLadderEscapable);
 
-    if (to_move == kWhite) {
+    for (int p = 1; p <= 2; ++p) {
+        const auto board = state.GetPastBoard(std::min(p, state.GetMoveNumber()));
+        const auto ladders = board->GetLadderMap();
+        for (int index = 0; index < num_intersections; ++index) {
+            if (ladders[index] & capturable) {
+                ladder_it[index] = static_cast<float>(true);
+            }
+        }
+        ladder_it += num_intersections;
+    }
+}
+
+void Encoder::FillLibertyRatio(const Board* board, std::vector<float>::iterator ratio_it) const {
+    const auto num_intersections = board->GetNumIntersections();
+
+    for (int index = 0; index < num_intersections; ++index) {
+        const auto vtx = board->IndexToVertex(index);
+        const auto state = board->GetState(vtx);
+
+        if (state == kBlack || state == kWhite) {
+            ratio_it[index] =
+                static_cast<float>(std::min(board->GetLiberties(vtx), 24)) * (1.f / 24.f);
+        }
+    }
+}
+
+void Encoder::FillMisc(const GameState& state,
+                       std::vector<float>::iterator misc_it,
+                       const int encoder_version) const {
+    const auto num_intersections = state.GetNumIntersections();
+    const auto& rule_set = state.GetRuleSet();
+    const auto Fill = [&](const int p, const float value) {
+        std::fill(misc_it + p * num_intersections, misc_it + (p + 1) * num_intersections, value);
+    };
+    const auto BoolToFloat = [](const bool value) { return value ? 1.f : 0.f; };
+
+    // The divisions are products with the reciprocals, which the python dataset
+    // repeats to get the same bits.
+    auto komi = state.GetKomiWithPenalty();
+    if (state.GetToMove() == kWhite) {
         komi = 0.0f - komi;
     }
+    const auto komi_val = komi * (1.f / 20.f);
+    const auto scoring_val = BoolToFloat(state.GetScoringRule() == kTerritory);
+    const auto intersections_val = static_cast<float>(num_intersections) * (1.f / 361.f);
+
     if (encoder_version == 1) {
-        // komi
-        std::fill(misc_it + 0 * num_intersections, misc_it + 1 * num_intersections, komi / 20.f);
-
-        // negative komi
-        std::fill(misc_it + 1 * num_intersections, misc_it + 2 * num_intersections, -komi / 20.f);
-
-        // number of intersections
-        std::fill(misc_it + 2 * num_intersections,
-                  misc_it + 3 * num_intersections,
-                  static_cast<float>(num_intersections) / 361.f);
-
-        // ones
-        std::fill(misc_it + 3 * num_intersections,
-                  misc_it + 4 * num_intersections,
-                  static_cast<float>(true));
+        Fill(0, komi_val);
+        Fill(1, -komi_val);
+        Fill(2, intersections_val);
+        Fill(3, 1.f);
     } else if (encoder_version == 2) {
-        // scoring rule
-        float scoring_val = scoring == kArea ? 0.f : 1.f;
-        std::fill(misc_it + 0 * num_intersections, misc_it + 1 * num_intersections, scoring_val);
-
-        // wave
-        std::fill(misc_it + 1 * num_intersections, misc_it + 2 * num_intersections, wave);
-
-        // komi
-        std::fill(misc_it + 2 * num_intersections, misc_it + 3 * num_intersections, komi / 20.f);
-
-        // negative komi
-        std::fill(misc_it + 3 * num_intersections, misc_it + 4 * num_intersections, -komi / 20.f);
-
-        // number of intersections
-        std::fill(misc_it + 4 * num_intersections,
-                  misc_it + 5 * num_intersections,
-                  static_cast<float>(num_intersections) / 361.f);
-
-        // ones
-        std::fill(misc_it + 5 * num_intersections,
-                  misc_it + 6 * num_intersections,
-                  static_cast<float>(true));
+        Fill(0, scoring_val);
+        Fill(1, state.GetWave());
+        Fill(2, komi_val);
+        Fill(3, -komi_val);
+        Fill(4, intersections_val);
+        Fill(5, 1.f);
+    } else if (encoder_version == 3) {
+        Fill(0, scoring_val);
+        Fill(1, BoolToFloat(rule_set.HasSekiTax()));
+        Fill(2, BoolToFloat(rule_set.HasGroupTax()));
+        Fill(3, BoolToFloat(rule_set.HasBoundaryTax()));
+        Fill(4, BoolToFloat(state.IsButtonAvailable()));
+        Fill(5, rule_set.GetCapture() * (1.f / 20.f));
+        Fill(6, state.GetWave());
+        Fill(7, komi_val);
+        Fill(8, -komi_val);
+        Fill(9, intersections_val);
+        Fill(10, 1.f);
     }
 }
 
 void Encoder::EncoderFeatures(const GameState& state,
                               std::vector<float>::iterator it,
-                              const int weights_version) const {
+                              const int encoder_version) const {
     auto board = state.GetPastBoard(0);
     const auto color = state.GetToMove();
     const auto scoring = state.GetScoringRule();
     const auto shift = board->GetNumIntersections();
-    const auto encoder_version = GetEncoderVersion(weights_version);
 
     if (encoder_version == 1) {
         auto ko_it = it + 0 * shift;        // 1p, ko move
@@ -331,17 +380,10 @@ void Encoder::EncoderFeatures(const GameState& state,
         auto misc_it = it + 10 * shift;     // 4p, others
 
         FillKoMove(board.get(), ko_it);
-        FillArea(board.get(), color, scoring, area_it, weights_version);
-        FillLiberties(board.get(), liberties_it);
+        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillLiberties(board.get(), liberties_it, encoder_version);
         FillLadder(board.get(), ladder_it);
-        FillMisc(board.get(),
-                 color,
-                 scoring,
-                 state.GetWave(),
-                 state.GetKomiWithPenalty(),
-                 misc_it,
-                 weights_version);
-
+        FillMisc(state, misc_it, encoder_version);
     } else if (encoder_version == 2) {
         auto ko_it = it + 0 * shift;        // 1p, ko move
         auto area_it = it + 1 * shift;      // 4p, pass-alive and pass-dead area
@@ -350,15 +392,26 @@ void Encoder::EncoderFeatures(const GameState& state,
         auto misc_it = it + 13 * shift;     // 6p, others
 
         FillKoMove(board.get(), ko_it);
-        FillArea(board.get(), color, scoring, area_it, weights_version);
-        FillLiberties(board.get(), liberties_it);
+        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillLiberties(board.get(), liberties_it, encoder_version);
         FillLadder(board.get(), ladder_it);
-        FillMisc(board.get(),
-                 color,
-                 scoring,
-                 state.GetWave(),
-                 state.GetKomiWithPenalty(),
-                 misc_it,
-                 weights_version);
+        FillMisc(state, misc_it, encoder_version);
+    } else if (encoder_version == 3) {
+        auto ko_it = it + 0 * shift;              // 1p, ko move and superko moves
+        auto area_it = it + 1 * shift;            // 4p, pass-alive and pass-dead area
+        auto liberties_it = it + 5 * shift;       // 8p, strings with 1 to 8 or more liberties
+        auto ladder_it = it + 13 * shift;         // 4p, ladder features
+        auto ladder_history_it = it + 17 * shift; // 2p, ladder stones 1 and 2 moves ago
+        auto ratio_it = it + 19 * shift;          // 1p, liberties ratio
+        auto misc_it = it + 20 * shift;           // 11p, others
+
+        FillKoMove(board.get(), ko_it);
+        FillSuperkoMoves(state, ko_it);
+        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillLiberties(board.get(), liberties_it, encoder_version);
+        FillLadder(board.get(), ladder_it);
+        FillLadderHistory(state, ladder_history_it);
+        FillLibertyRatio(board.get(), ratio_it);
+        FillMisc(state, misc_it, encoder_version);
     }
 }

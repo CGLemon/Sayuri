@@ -12,6 +12,10 @@ The selfplay-setting.json file defines the key parameters for the neural network
                                      # It is acceptable to set this value larger than
                                      # the training board size, but it may hurt performance.
 
+        "EncoderVersion": 3,         # The input planes of the network, 2 or 3. Training
+                                     # refuses the data of another version.
+        "OutputsVersion": 2,         # The output heads of the network.
+
         "ResidualChannels": 128,     # The number of channels in the residual blocks.
         "PolicyHeadChannels": 24,    # The number of channels in the policy head.
         "ValueHeadChannels": 24,     # The number of channels in the value head.

@@ -28,7 +28,13 @@ class Data():
         self.komi = None
         self.rule = None
         self.wave = None
+        self.tax_seki = None
+        self.tax_group = None
+        self.tax_boundary = None
+        self.button = None
+        self.capture = None
         self.planes = list()
+        self.liberties = None
         self.to_move = None
 
         self.prob = list()
@@ -67,10 +73,15 @@ class Data():
         self.ownership = numpy_symmetry_plane(symm, self.ownership)
         self.ownership = np.reshape(self.ownership, (bsize * bsize))
 
+        if self.liberties is not None:
+            self.liberties = np.reshape(self.liberties, (bsize, bsize))
+            self.liberties = numpy_symmetry_plane(symm, self.liberties)
+            self.liberties = np.reshape(self.liberties, (bsize * bsize))
+
         self.prob      = numpy_symmetry_prob(symm, self.prob)
         self.aux_prob  = numpy_symmetry_prob(symm, self.aux_prob)
 
-    def load_from_stream(self, stream):
+    def load_from_stream(self, stream, encoder_version):
         # Only the KLD is read here, for the policy surprise sampler. The sampler may
         # discard the data, so the full parse is deferred to parse().
 
@@ -81,8 +92,9 @@ class Data():
             return False # stream is end
 
         self.version = stream.version
-        if self.version != 2:
-            raise Exception("Unsupported data version {}. Should be version 2.".format(self.version))
+        if self.version != encoder_version:
+            raise Exception("The data version {} differs from the encoder version {} of the network.".format(
+                                self.version, encoder_version))
 
         self.stream = stream
         self.index = stream.index
@@ -108,9 +120,16 @@ class Data():
         self.rule = float(globals_row[2])
         self.wave = float(globals_row[3])
         self.to_move = int(globals_row[4])
+        self.tax_seki = float(globals_row[5])
+        self.tax_group = float(globals_row[6])
+        self.tax_boundary = float(globals_row[7])
+        self.button = float(globals_row[8])
+        self.capture = float(globals_row[9])
 
         num_intersections = self.board_size * self.board_size
         self.planes = np.unpackbits(arrays["planes"][i], axis=1, count=num_intersections).astype(np.int8)
+        if "liberties" in arrays:
+            self.liberties = np.array(arrays["liberties"][i], dtype=np.uint8)
 
         self.prob = np.array(arrays["policy"][i, 0], dtype=np.float32)
         self.aux_prob = np.array(arrays["policy"][i, 1], dtype=np.float32)
@@ -133,8 +152,8 @@ class Data():
         self.stream = None
         self.status = self.STATE_READY
 
-    def load_from_stream_and_parse(self, stream):
-        if not self.load_from_stream(stream):
+    def load_from_stream_and_parse(self, stream, encoder_version):
+        if not self.load_from_stream(stream, encoder_version):
             return False
         self.parse()
         return True
@@ -145,7 +164,7 @@ if __name__ == "__main__":
         stream = DataStream({ k : npz[k] for k in npz.files })
     while True:
         data = Data()
-        success = data.load_from_stream_and_parse(stream)
+        success = data.load_from_stream_and_parse(stream, stream.version)
         print("=================================")
         print("Load Success: {}".format(success))
         if not success:

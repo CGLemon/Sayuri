@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cassert>
 #include <functional>
 #include <string>
@@ -63,6 +64,12 @@ public:
 
     // Get zobrist hash.
     std::uint64_t GetHash() const;
+
+    // The ko hash after the move, which must be legal.
+    std::uint64_t ComputeKoHashAfterMove(const int vtx, const int color) const;
+
+    // True if a stone has been on the vertex since the reset.
+    bool HasEverHeldStone(const int vtx) const;
 
     // Get number of captured stones.
     int GetPrisoner(const int color) const;
@@ -255,6 +262,8 @@ private:
 
     // The board contents.
     std::array<VertexType, kNumVertices> state_;
+
+    std::bitset<kNumVertices> ever_held_stone_;
 
     // The counts of neighboring stones.
     std::array<std::uint16_t, kNumVertices> neighbours_;
@@ -610,6 +619,10 @@ inline std::uint64_t Board::GetKoHash() const {
 
 inline std::uint64_t Board::GetHash() const {
     return hash_;
+}
+
+inline bool Board::HasEverHeldStone(const int vtx) const {
+    return ever_held_stone_.test(vtx);
 }
 
 inline std::uint64_t Board::GetMoveHash(const int vtx, const int color) const {

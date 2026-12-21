@@ -15,7 +15,8 @@ struct TrainingData {
     std::vector<float> probabilities;
     std::vector<float> auxiliary_probabilities;
     std::vector<int> ownership;
-    std::vector<std::int8_t> scoring; // the scoring map times 120
+    std::vector<std::int8_t> scoring;    // the scoring map times 120
+    std::vector<std::uint8_t> liberties; // of the string on each point, at most 255
 
     int result;
 
@@ -40,7 +41,8 @@ struct TrainingData {
 };
 
 // Saves the data that are not discarded into one npz file. They must share
-// one board size. The arrays are listed in train/README.md.
-bool SaveTrainingData(const std::string& filename, const std::vector<TrainingData>& chunk);
-
-int GetTrainingVersion();
+// one board size and have the planes of the encoder version. The arrays are
+// listed in train/README.md.
+bool SaveTrainingData(const std::string& filename,
+                      const std::vector<TrainingData>& chunk,
+                      const int encoder_version);

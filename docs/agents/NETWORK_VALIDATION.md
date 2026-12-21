@@ -8,7 +8,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
 
 1. **Map the change on both sides.**
    - Python: the module in `train/torch/network/module.py`, how `train/torch/network/network.py` parses the `Stack` component (read from the json by `train/torch/common/config.py`) and its `Args`, the collector order (which is the export order), `shape_to_text` / `tensors_to_text`, and the network `version`. `train/torch/network/export.py` writes the weight file: the info header (where a new weight-file entry goes), the stack names from `get_stack_name`, then the struct and the parameters in collector order.
-   - C++: `src/neural/description.h`, `src/neural/loader.cc` (`ParseStruct` layer shapes, `CheckMisc` version and supported components, `FillBlock` read order and shape checks), and every backend, including buffer-size computations: `src/neural/blas/blas_forward_pipe.cc`, the CUDA forward pipe `src/neural/cuda/cuda_forward_pipe.cc` and its graph `src/neural/cuda/cuda_nn_graph.cc` (new layers or kernels go in `cuda_layers.cc` and `cuda_kernels.cu`), and `src/neural/trt/trt_forward_pipe.cc`.
+   - C++: `src/neural/description.h`, `src/neural/loader.cc` (`ParseStruct` layer shapes, `ReadNetworkVersions` for the network, encoder, and outputs versions, `CheckMisc` supported components, `FillBlock` read order and shape checks), and every backend, including buffer-size computations: `src/neural/blas/blas_forward_pipe.cc`, the CUDA forward pipe `src/neural/cuda/cuda_forward_pipe.cc` and its graph `src/neural/cuda/cuda_nn_graph.cc` (new layers or kernels go in `cuda_layers.cc` and `cuda_kernels.cu`), and `src/neural/trt/trt_forward_pipe.cc`.
    - A backend that does not implement the structure must reject the weights at load time, never compute silently wrong results.
 2. **Static cross-check, item by item:** export vs. load order, weight layout (e.g. `nn.Linear` is `[out, in]`), tensor layout, normalization epsilons, activations, residual and mask handling, and anything that depends on board coordinates or padding. Python always runs at `MaxBoardSize` with the board in the top-left corner plus a mask; C++ runs at exactly `board_size x board_size`.
 3. **Component unitests** in `src/tests/` against naive references, run with `--mode test` (see [TESTING.md](TESTING.md)). Tests of a GPU implementation go inside `#ifdef USE_CUDA` and only run in a GPU build. These only prove C++ agrees with itself, so step 4 is still required.
@@ -40,7 +40,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
      }
      ```
 
-   - Generate random weights and compare. The comparison runs pysayuri `raw_nn` on the `.pt` and C++ `sayuri-raw_nn 0` with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, over 19x19, 13x13, and 9x9 positions, and checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`).
+   - Generate random weights and compare. For each position, the comparison runs the C++ engine with the default `--engine-args` (`--no-winograd --no-fp16 -t 1`) on the `.txt`, and reads its input planes from `sayuri-raw_planes 0` and its outputs from `sayuri-raw_nn 0`. It then feeds the same planes to the python network of the `.pt` (pysayuri's `NetworkWrap`) in its own process. The positions are on 19x19, 13x13, and 9x9, and two of them set a rule set with `sayuri-setoption` to fill the rule planes. It checks winrate, drawrate, score, pass, and the full policy and ownership against `--tol` (default `1e-4`). The planes follow the `EncoderVersion` of the json.
 
      ```bash
      cd train/torch
@@ -75,7 +75,7 @@ Also use it when a task changes how a backend computes an existing structure (a 
 
 ### Known Pitfalls
 
-- pysayuri `raw_nn` prints to stderr; C++ `sayuri-raw_nn` prints the GTP response to stdout.
+- Both sides run on the planes of the C++ encoder, so the comparison cannot catch a wrong plane. The encoder unitests in `src/tests/test_encoder.cc` cover the planes, and the planes the training rebuilds from the npz data must match `sayuri-raw_planes`.
 - `Config` asserts `Train.TrainDirectory` and `Train.StorePath`; `gen_random_weights.py` fills them when missing.
 - `gen_random_weights.py` adds `--noise` after scaling the weight matrices by `--weight-scale`, so a wider network needs a lower `--noise` to avoid saturation; too little noise flattens the outputs and hides differences.
 - `mutate_weights.py` only reaches `named_parameters()`; buffers such as the BN running statistics are not listed and cannot be mutated with it.

@@ -21,6 +21,7 @@ public:
 
     bool ShouldHalt() const;
     int GetParallelGames() const;
+    int GetEncoderVersion() const;
     std::string GetNetReportQueries();
 
 private:

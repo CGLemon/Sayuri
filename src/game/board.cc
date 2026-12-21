@@ -22,6 +22,7 @@ void Board::ResetBoard() {
     }
 
     empty_cnt_ = 0;
+    ever_held_stone_.reset();
 
     for (int y = 0; y < boardsize; ++y) {
         for (int x = 0; x < boardsize; ++x) {
@@ -390,6 +391,32 @@ std::uint64_t Board::ComputeKoHash(std::function<int(int)> transform) const {
         if (state_[v] != kInvalid) {
             res ^= Zobrist::kState[state_[v]][transform(v)];
         }
+    }
+    return res;
+}
+
+std::uint64_t Board::ComputeKoHashAfterMove(const int vtx, const int color) const {
+    auto res = ko_hash_ ^ Zobrist::kState[kEmpty][vtx] ^ Zobrist::kState[color][vtx];
+    int captured[4];
+    int num_captured = 0;
+
+    for (int k = 0; k < 4; ++k) {
+        const auto avtx = vtx + directions_[k];
+        if (state_[avtx] != !color) {
+            continue;
+        }
+        const auto aip = strings_.GetParent(avtx);
+        if (strings_.GetLiberty(aip) != 1 ||
+            std::find(captured, captured + num_captured, aip) != captured + num_captured) {
+            continue;
+        }
+        captured[num_captured++] = aip;
+
+        auto pos = aip;
+        do {
+            res ^= Zobrist::kState[!color][pos] ^ Zobrist::kState[kEmpty][pos];
+            pos = strings_.GetNext(pos);
+        } while (pos != aip);
     }
     return res;
 }
@@ -1289,6 +1316,7 @@ void Board::AddStone(const int vtx, const int color) {
 
     // Set board content.
     state_[vtx] = static_cast<VertexType>(color);
+    ever_held_stone_.set(vtx);
 
     // Update zobrist key.
     UpdateZobrist(vtx, color, kEmpty);

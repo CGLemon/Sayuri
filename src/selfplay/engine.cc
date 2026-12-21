@@ -299,6 +299,10 @@ int Engine::GetParallelGames() const {
     return agents_->GetNumContexts();
 }
 
+int Engine::GetEncoderVersion() const {
+    return agents_->GetNetwork().GetEncoderVersion();
+}
+
 std::string Engine::GetNetReportQueries() {
     auto oss = std::ostringstream{};
     oss << agents_->GetNetwork().GetName() << " " << agents_->GetNetwork().GetNumQueries();

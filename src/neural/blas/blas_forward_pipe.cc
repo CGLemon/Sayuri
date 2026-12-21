@@ -10,7 +10,6 @@
 #include "neural/blas/fullyconnect.h"
 #include "neural/blas/se_unit.h"
 #include "neural/blas/winograd_convolution3.h"
-#include "neural/encoder.h"
 #include "neural/winograd_helper.h"
 
 void BlasForwardPipe::Initialize(std::shared_ptr<DNNWeights> weights) {
@@ -660,9 +659,9 @@ void BlasForwardPipe::FillOutputs(const std::vector<float>& output_prob,
                                   OutputResult& output) {
     const auto board_size = inpnts.board_size;
     const auto num_intersections = board_size * board_size;
-    const auto encoder_version = Encoder::GetEncoderVersion(weights_->version);
+    const auto outputs_version = weights_->outputs_version;
 
-    if (encoder_version == 1) {
+    if (outputs_version == 1) {
         std::copy(std::begin(output_prob),
                   std::begin(output_prob) + num_intersections,
                   std::begin(output.probabilities));
@@ -684,7 +683,7 @@ void BlasForwardPipe::FillOutputs(const std::vector<float>& output_prob,
         output.board_size = board_size;
         output.komi = inpnts.komi;
         output.fp16 = false;
-    } else if (encoder_version == 2) {
+    } else if (outputs_version == 2) {
         auto pol_it = std::begin(output_prob) + (int)inpnts.offset * num_intersections;
         std::copy(pol_it, pol_it + num_intersections, std::begin(output.probabilities));
         output.pass_probability = output_pass[(int)inpnts.offset];
