@@ -23,6 +23,7 @@ GameState MakeState(const int board_size, const std::string& rule_set, const Mov
     return state;
 }
 
+// The plane counts from 0, one less than the plane numbers in encoder.h.
 float PlaneAt(const GameState& state,
               const int encoder_version,
               const int plane,
@@ -33,6 +34,38 @@ float PlaneAt(const GameState& state,
 }
 
 } // namespace
+
+UNITEST(Encoder, HistoryPlanesHoldTheStonesOfTheSideToMoveFirst) {
+    const auto state = MakeState(9, "chinese", {{"E5", kBlack}, {"C3", kWhite}});
+
+    EXPECT_EQ(PlaneAt(state, 3, 0, "E5"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 1, "C3"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 2, "C3"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 3, "E5"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 4, "C3"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 5, "E5"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 6, "E5"), 0.f);
+}
+
+UNITEST(Encoder, SafeAreaPlanesPutTheSideToMoveFirst) {
+    // The black wall on row 2 and C1 has two eyes, A1-B1 and D1-E1.
+    auto moves = Moves{};
+    for (const auto point : {"A2", "B2", "C2", "D2", "E2"}) {
+        moves.emplace_back(point, kBlack);
+        moves.emplace_back("pass", kWhite);
+    }
+    moves.emplace_back("C1", kBlack);
+    auto state = MakeState(5, "chinese", moves);
+
+    EXPECT_EQ(PlaneAt(state, 3, 26, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 25, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 26, "C3"), 0.f);
+
+    state.PlayMove(kPass, kWhite);
+
+    EXPECT_EQ(PlaneAt(state, 3, 25, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 26, "A1"), 0.f);
+}
 
 UNITEST(Encoder, SendTwoReturnOneMarksTheSuperkoPoint) {
     // Black C5 sends two stones, white E5 takes them, and black D5 would take one
@@ -109,6 +142,23 @@ UNITEST(Encoder, EncoderThreeHasEightLibertyPlanes) {
     for (int plane = 29; plane <= 32; ++plane) {
         EXPECT_EQ(PlaneAt(state, 2, plane, "Q16"), 0.f);
     }
+}
+
+UNITEST(Encoder, EncoderThreeMovesTheLadderPlanesAfterTheLibertyPlanes) {
+    // A1 dies in a ladder along the edge, and A2 takes it.
+    const auto dead = MakeState(9, "chinese", {{"A1", kBlack}, {"B1", kWhite}});
+
+    EXPECT_EQ(PlaneAt(dead, 3, 37, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(dead, 3, 40, "A2"), 1.f);
+    EXPECT_EQ(PlaneAt(dead, 2, 33, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(dead, 2, 36, "A2"), 1.f);
+
+    // A2 has two liberties, and A3 puts it in atari.
+    const auto chased = MakeState(9, "chinese", {{"A2", kBlack}, {"B2", kWhite}, {"pass", kBlack}});
+
+    EXPECT_EQ(PlaneAt(chased, 3, 38, "A2"), 1.f);
+    EXPECT_EQ(PlaneAt(chased, 3, 39, "A3"), 1.f);
+    EXPECT_EQ(PlaneAt(chased, 3, 37, "A2"), 0.f);
 }
 
 UNITEST(Encoder, LibertyRatioIsCappedAtTwentyFour) {

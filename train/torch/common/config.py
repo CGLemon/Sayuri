@@ -2,7 +2,6 @@ import json
 import os
 import torch
 
-# The input channels of each encoder version that the training supports.
 INPUT_CHANNELS = { 2 : 43, 3 : 55 }
 
 class Config:

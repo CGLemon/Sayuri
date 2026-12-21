@@ -252,7 +252,6 @@ void Encoder::FillLiberties(const Board* board,
                             std::vector<float>::iterator liberties_it,
                             const int encoder_version) const {
     const auto num_intersections = board->GetNumIntersections();
-    // The last plane of v3 also takes the strings with more liberties.
     const auto num_planes = encoder_version == 3 ? 8 : 4;
 
     for (int index = 0; index < num_intersections; ++index) {

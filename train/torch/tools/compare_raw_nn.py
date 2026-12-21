@@ -99,9 +99,6 @@ def load_network(pt):
 
 def run_python(net, planes, board_size):
     channels = planes.shape[0]
-    if channels != net.input_channels:
-        raise Exception("the engine gives {} planes, but the network takes {}".format(
-                            channels, net.input_channels))
     features = np.zeros((channels, BOARD_SIZE, BOARD_SIZE), dtype=np.float32)
     features[:, 0:board_size, 0:board_size] = np.reshape(planes, (channels, board_size, board_size))
 

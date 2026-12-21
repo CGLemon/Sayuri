@@ -21,8 +21,8 @@ Each file holds the arrays below. N is the number of records and A is the number
 
 | Array | Type | Shape | Content |
 | --- | --- | --- | --- |
-| `version` | int32 | `[]` | The data version, which is the encoder version: 2 or 3. |
-| `planes` | uint8 | `[N, B, ceil(A/8)]` | The first B input planes, 37 for encoder 2 and 43 for encoder 3, each packed in the bit order of `numpy.packbits`. The other 6 (encoder 2) or 12 (encoder 3) input planes are rebuilt from `globals` and `liberties` when reading. |
+| `version` | int32 | `[]` | The data version, which is the encoder version: 1, 2 or 3. The training reads 2 and 3. |
+| `planes` | uint8 | `[N, B, ceil(A/8)]` | The first B input planes, 34, 37 or 43 for encoder 1, 2 or 3, each packed in the bit order of `numpy.packbits`. The training rebuilds the other 6 (encoder 2) or 12 (encoder 3) input planes from `globals` and `liberties`. |
 | `liberties` | uint8 | `[N, A]` | Encoder 3 only: the liberties of the string on each point, at most 255, and 0 on an empty point. |
 | `globals` | float32 | `[N, 10]` | Board size, komi with the penalty (not flipped for the side to move), scoring rule (0 area, 1 territory), wave, 1 if black is to move, then `tax_seki`, `tax_group` and `tax_boundary` (1 if the rule has the tax), 1 if the button is not taken yet (0 without the button), and `capture` (the points of each captured stone). |
 | `policy` | float32 | `[N, 2, A+1]` | The policy of this move and of the next move, pass last. |

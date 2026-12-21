@@ -122,7 +122,7 @@ class BatchGenerator:
         buf = np.zeros(num_intersections)
         sqr_buf = np.zeros((nn_board_size, nn_board_size))
 
-        # input planes, the binary planes first
+        # input planes
         num_binary_planes = data.planes.shape[0]
         for p in range(num_binary_planes):
             plane = data.planes[p]
@@ -138,11 +138,10 @@ class BatchGenerator:
             misc_vals = [data.rule, data.wave, komi_val, -komi_val, size_val, 1]
         else:
             ratio = np.minimum(data.liberties, 24).astype(np.float32) * (f32(1) / f32(24))
-            input_planes[num_binary_planes, 0:board_size, 0:board_size] = np.reshape(ratio, (board_size, board_size))
-            num_binary_planes += 1
+            ratio = np.reshape(ratio, (board_size, board_size))
             capture_val = f32(data.capture) * (f32(1) / f32(20))
-            misc_vals = [data.rule, data.tax_seki, data.tax_group, data.tax_boundary, data.button,
-                         capture_val, data.wave, komi_val, -komi_val, size_val, 1]
+            misc_vals = [ratio, data.rule, data.tax_seki, data.tax_group, data.tax_boundary,
+                         data.button, capture_val, data.wave, komi_val, -komi_val, size_val, 1]
         for p, val in enumerate(misc_vals):
             input_planes[num_binary_planes + p, 0:board_size, 0:board_size] = val
 
