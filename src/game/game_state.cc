@@ -127,8 +127,6 @@ bool GameState::UndoMove() {
         comments_.resize(move_number_);
 
         board_ = *game_history_[move_number_ - 1];
-        // SetRuleSet() may have changed the button after this board was saved.
-        board_.EnableButton(rule_set_.HasButton());
 
         winner_ = kUndecide;
         move_number_--;
@@ -353,6 +351,13 @@ void GameState::SetHandicap(int handicap) {
 
 void GameState::SetRuleSet(const RuleSet& rule_set) {
     board_.EnableButton(rule_set.HasButton());
+    for (auto& board : game_history_) {
+        if ((board->GetButton() != ButtonState::kNone) != rule_set.HasButton()) {
+            auto copy = std::make_shared<Board>(*board);
+            copy->EnableButton(rule_set.HasButton());
+            board = copy;
+        }
+    }
     rule_set_ = rule_set;
 }
 

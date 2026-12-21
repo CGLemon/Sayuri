@@ -20,7 +20,7 @@ public:
 
     SgfNode* GetChild(unsigned int index);
 
-    // The moves are replayed under 'rule_set', because a pass may press the button.
+    // 'rule_set' decides whether a pass presses the button.
     GameState GetMainLineState(unsigned int movenum, const RuleSet& rule_set);
 
     // The rule set of RU, if it is a name or a rule set that Sayuri writes.

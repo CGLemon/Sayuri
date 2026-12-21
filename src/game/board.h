@@ -11,7 +11,6 @@
 #include "game/types.h"
 #include "game/zobrist.h"
 
-// The button of Button Go.
 enum class ButtonState : int { kNone = 0, kAvailable, kPressedByBlack, kPressedByWhite };
 
 class Board {
@@ -55,8 +54,7 @@ public:
     // move is not pass move.
     int GetPasses() const;
 
-    // Under a rule with the button, the first pass presses it and does not count as a
-    // pass. Enabling keeps a button that is already pressed.
+    // Enabling keeps a button that is already pressed.
     void EnableButton(const bool enabled);
     ButtonState GetButton() const;
 

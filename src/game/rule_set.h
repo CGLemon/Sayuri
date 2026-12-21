@@ -46,12 +46,12 @@ private:
     RuleSet(const ScoringRuleType scoring,
             const std::array<bool, 3>& taxes,
             const bool button,
-            const float capture);
+            const int capture_half_points);
 
     void Validate() const;
 
     ScoringRuleType scoring_{kArea};
     std::array<bool, 3> taxes_{}; // seki, group and boundary
     bool button_{false};
-    float capture_{0.f};
+    int capture_half_points_{0};
 };

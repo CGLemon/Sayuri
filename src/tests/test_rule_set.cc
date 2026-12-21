@@ -90,6 +90,8 @@ UNITEST(RuleSet, CaptureIsAHalfPointMultipleUpToTwo) {
                              "scoring=area,capture=2.5",
                              "scoring=area,capture=3",
                              "scoring=area,capture=0.2",
+                             "scoring=area,capture=1.00000001",
+                             "scoring=area,capture=1e300",
                              "scoring=area,capture=nan",
                              "scoring=area,capture=inf",
                              "scoring=area,capture=two",
@@ -111,8 +113,8 @@ UNITEST(RuleSet, EveryLegalRuleSetReadsBackFromItsString) {
     const auto with_capture = RuleSet::Expand("scoring=any,tax=any,button=any,capture=0.5");
     rule_sets.insert(std::end(rule_sets), std::begin(with_capture), std::end(with_capture));
 
-    // Each 16 scoring and tax combinations, minus the 4 of territory with the boundary tax,
-    // and the 8 of area with the button.
+    // Twice the 16 scoring and tax combinations, minus the 4 of territory with the boundary
+    // tax, plus the 8 of area with the button.
     EXPECT_EQ(rule_sets.size(), std::size_t{40});
     for (const auto& rule_set : rule_sets) {
         EXPECT_TRUE(RuleSet::FromText(rule_set.ToString()) == rule_set);

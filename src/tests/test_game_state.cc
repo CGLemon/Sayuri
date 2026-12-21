@@ -34,7 +34,6 @@ GameState MakeEmptyState(const std::string& rule_set) {
     return state;
 }
 
-// White plays A1, and black captures it with B1 and A2.
 GameState MakeStateAfterCapture(const std::string& rule_set) {
     auto state = MakeEmptyState(rule_set);
     for (const auto& [move, color] :
@@ -183,6 +182,7 @@ UNITEST(GameState, UndoKeepsTheButtonOfANewRuleSet) {
 
     state.PlayMove(state.TextToVertex("E5"), kBlack);
     state.SetRuleSet(RuleSet::FromRuleSet("scoring=area,button=true"));
+    EXPECT_TRUE(state.GetPastBoard(0)->GetButton() == ButtonState::kAvailable);
     state.UndoMove();
     EXPECT_TRUE(state.IsButtonAvailable());
 }

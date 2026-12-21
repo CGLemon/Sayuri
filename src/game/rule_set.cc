@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -41,15 +42,15 @@ struct Pattern {
     std::vector<ScoringRuleType> scorings;
     std::vector<Taxes> taxes{Taxes{}};
     std::vector<bool> buttons{false};
-    float capture{0.f};
+    int capture_half_points{0};
 };
 
 // The build's -ffast-math folds std::isfinite() and NaN comparisons away, so test the
 // exponent bits.
-bool IsFinite(const float value) {
-    auto bits = std::uint32_t{0};
+bool IsFinite(const double value) {
+    auto bits = std::uint64_t{0};
     std::memcpy(&bits, &value, sizeof(bits));
-    return (bits & 0x7f800000u) != 0x7f800000u;
+    return (bits & 0x7ff0000000000000u) != 0x7ff0000000000000u;
 }
 
 const char* FindNamedRuleSet(const std::string& name) {
@@ -133,20 +134,21 @@ ParseButton(const std::string& text, const std::string& value, const bool allow_
     throw FormatError(text, "unknown button '" + value + "'");
 }
 
-float ParseCapture(const std::string& text, const std::string& value) {
-    const auto error = FormatError(text, "the capture '" + value + "' is not a number");
-    if (std::isspace(static_cast<unsigned char>(value.front()))) {
-        throw error;
-    }
+int ParseCaptureHalfPoints(const std::string& text, const std::string& value) {
+    auto pos = std::size_t{0};
+    auto capture = 0.0;
     try {
-        auto pos = std::size_t{0};
-        const auto capture = std::stod(value, &pos);
-        if (pos == value.size()) {
-            return static_cast<float>(capture);
-        }
+        capture = std::stod(value, &pos);
     } catch (const std::logic_error&) {
     }
-    throw error;
+    if (pos != value.size() || std::isspace(static_cast<unsigned char>(value.front()))) {
+        throw FormatError(text, "the capture '" + value + "' is not a number");
+    }
+    if (!IsFinite(capture) || capture < 0.0 || capture > 2.0 ||
+        std::floor(capture * 2.0) != capture * 2.0) {
+        throw FormatError(text, "the capture must be 0, 0.5, 1, 1.5 or 2");
+    }
+    return static_cast<int>(capture * 2.0);
 }
 
 Pattern ParsePattern(const std::string& text, const bool allow_any) {
@@ -154,9 +156,7 @@ Pattern ParsePattern(const std::string& text, const bool allow_any) {
         throw std::invalid_argument("the rule set is empty");
     }
     auto pattern = Pattern{};
-    auto has_tax = false;
-    auto has_button = false;
-    auto has_capture = false;
+    auto keys = std::set<std::string>{};
 
     for (const auto& field : Split(text, ',')) {
         const auto equal = field.find('=');
@@ -168,30 +168,18 @@ Pattern ParsePattern(const std::string& text, const bool allow_any) {
         if (value.empty()) {
             throw FormatError(text, "the key '" + key + "' has no value");
         }
+        if (!keys.insert(key).second) {
+            throw FormatError(text, "duplicate key '" + key + "'");
+        }
 
         if (key == "scoring") {
-            if (!pattern.scorings.empty()) {
-                throw FormatError(text, "duplicate key 'scoring'");
-            }
             pattern.scorings = ParseScoring(text, value, allow_any);
         } else if (key == "tax") {
-            if (has_tax) {
-                throw FormatError(text, "duplicate key 'tax'");
-            }
-            has_tax = true;
             pattern.taxes = ParseTaxes(text, value, allow_any);
         } else if (key == "button") {
-            if (has_button) {
-                throw FormatError(text, "duplicate key 'button'");
-            }
-            has_button = true;
             pattern.buttons = ParseButton(text, value, allow_any);
         } else if (key == "capture") {
-            if (has_capture) {
-                throw FormatError(text, "duplicate key 'capture'");
-            }
-            has_capture = true;
-            pattern.capture = ParseCapture(text, value);
+            pattern.capture_half_points = ParseCaptureHalfPoints(text, value);
         } else {
             throw FormatError(text, "unknown key '" + key + "'");
         }
@@ -207,8 +195,8 @@ Pattern ParsePattern(const std::string& text, const bool allow_any) {
 RuleSet::RuleSet(const ScoringRuleType scoring,
                  const std::array<bool, 3>& taxes,
                  const bool button,
-                 const float capture)
-    : scoring_(scoring), taxes_(taxes), button_(button), capture_(capture) {
+                 const int capture_half_points)
+    : scoring_(scoring), taxes_(taxes), button_(button), capture_half_points_(capture_half_points) {
     Validate();
 }
 
@@ -221,8 +209,10 @@ RuleSet RuleSet::FromName(const std::string& name) {
 
 RuleSet RuleSet::FromRuleSet(const std::string& rule_set) {
     const auto pattern = ParsePattern(rule_set, false);
-    return RuleSet(
-        pattern.scorings.front(), pattern.taxes.front(), pattern.buttons.front(), pattern.capture);
+    return RuleSet(pattern.scorings.front(),
+                   pattern.taxes.front(),
+                   pattern.buttons.front(),
+                   pattern.capture_half_points);
 }
 
 RuleSet RuleSet::FromText(const std::string& text) {
@@ -240,7 +230,7 @@ std::vector<RuleSet> RuleSet::Expand(const std::string& pattern) {
         for (const auto taxes : parsed.taxes) {
             for (const auto button : parsed.buttons) {
                 try {
-                    out.emplace_back(RuleSet(scoring, taxes, button, parsed.capture));
+                    out.emplace_back(RuleSet(scoring, taxes, button, parsed.capture_half_points));
                 } catch (const std::invalid_argument&) {
                 }
             }
@@ -280,7 +270,7 @@ bool RuleSet::HasButton() const {
 }
 
 float RuleSet::GetCapture() const {
-    return capture_;
+    return capture_half_points_ * 0.5f;
 }
 
 std::string RuleSet::ToString() const {
@@ -301,9 +291,9 @@ std::string RuleSet::ToString() const {
     if (button_) {
         out += ",button=true";
     }
-    if (capture_ != 0.f) {
+    if (capture_half_points_ != 0) {
         auto capture = std::ostringstream{};
-        capture << capture_;
+        capture << GetCapture();
         out += ",capture=" + capture.str();
     }
     return out;
@@ -320,13 +310,13 @@ std::uint64_t RuleSet::GetHash() const {
         hash ^= Zobrist::kButtonRule;
     }
     // By value, not as a table index, so a higher cap needs no larger table.
-    hash ^= Zobrist::kCapture * static_cast<std::uint64_t>(capture_ * 2.f);
+    hash ^= Zobrist::kCapture * static_cast<std::uint64_t>(capture_half_points_);
     return hash;
 }
 
 bool RuleSet::operator==(const RuleSet& other) const {
     return scoring_ == other.scoring_ && taxes_ == other.taxes_ && button_ == other.button_ &&
-           capture_ == other.capture_;
+           capture_half_points_ == other.capture_half_points_;
 }
 
 void RuleSet::Validate() const {
@@ -335,9 +325,5 @@ void RuleSet::Validate() const {
     }
     if (scoring_ == kTerritory && button_) {
         throw std::invalid_argument("scoring=territory cannot take the button");
-    }
-    if (!IsFinite(capture_) || capture_ < 0.f || capture_ > 2.f ||
-        std::floor(capture_ * 2.f) != capture_ * 2.f) {
-        throw std::invalid_argument("the capture must be 0, 0.5, 1, 1.5 or 2");
     }
 }
