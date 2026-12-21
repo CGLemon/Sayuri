@@ -32,6 +32,7 @@ struct TrainingData {
 
     float kld;
     RuleSet rule_set;
+    bool button_available;
     float wave;
 
     int accum_resign_cnt;

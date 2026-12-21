@@ -45,7 +45,6 @@ bool SaveTrainingData(const std::string& filename, const std::vector<TrainingDat
             }
         }
 
-        // The last two are button and capture.
         const auto& rule_set = data.rule_set;
         globals.insert(std::end(globals),
                        {static_cast<float>(data.board_size),
@@ -56,8 +55,8 @@ bool SaveTrainingData(const std::string& filename, const std::vector<TrainingDat
                         rule_set.HasSekiTax() ? 1.f : 0.f,
                         rule_set.HasGroupTax() ? 1.f : 0.f,
                         rule_set.HasBoundaryTax() ? 1.f : 0.f,
-                        0.f,
-                        0.f});
+                        data.button_available ? 1.f : 0.f,
+                        rule_set.GetCapture()});
 
         policy.insert(
             std::end(policy), std::begin(data.probabilities), std::end(data.probabilities));

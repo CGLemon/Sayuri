@@ -108,8 +108,8 @@ The selfplay-config.txt file controls the behavior of the self-play engine, whic
 
 --selfplay-query rsp:scoring=territory:1  # The other half use territory scoring. Each rule set with scoring=territory
                                           # needs the same rule set with scoring=area, which its cleanup plays under.
-                                          # The rule set syntax is in the top README.md. scoring=any and tax=any expand into
-                                          # every legal combination, which share the weight of their line.
+                                          # The rule set syntax is in the top README.md. scoring=any, tax=any and button=any
+                                          # expand into every legal combination, which share the weight of their line.
 
 --playouts 150                  # Main number of playouts per move.
 

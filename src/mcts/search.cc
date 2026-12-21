@@ -778,8 +778,8 @@ bool ShouldResign(GameState& state, ComputationResult& result, Parameters* param
 }
 
 bool ShouldPass(GameState& state, ComputationResult& result, Parameters* param) {
-    if (!(param->friendly_pass) || state.GetLastMove() != kPass ||
-        state.GetScoringRule() != kArea) {
+    // GetPasses() leaves out the pass that pressed the button, which ends nothing.
+    if (!(param->friendly_pass) || state.GetPasses() == 0 || state.GetScoringRule() != kArea) {
         return false;
     }
     const auto num_intersections = state.GetNumIntersections();
@@ -853,8 +853,9 @@ int Search::GetBestMove(int playouts, OptionTag tag) {
 
     // Under area scoring rules, if we’re passing but there are still
     // capturable dead stones, play a move to capture them before passing.
+    // Pressing the button does not end the game, so the dead stones can wait.
     if (param_->capture_all_dead && best_move == kPass && root_state_.GetScoringRule() == kArea &&
-        result.capture_all_dead_move != kNullVertex) {
+        !root_state_.IsButtonAvailable() && result.capture_all_dead_move != kNullVertex) {
         // Avoid passing if there are still dead stones to capture.
         best_move = result.capture_all_dead_move;
     }
@@ -877,6 +878,10 @@ bool ShouldForbidPass(GameState& state, ComputationResult& result, NodeEvals& ro
     if (state.GetMoveNumber() <= move_threshold) {
         // Passing at this point is premature.
         return true;
+    }
+    if (state.IsButtonAvailable()) {
+        // The pass presses the button and does not end the game.
+        return false;
     }
     if (state.GetScoringRule() == kTerritory) {
         // Scoring territory accepts for pass in any time.
@@ -1329,6 +1334,7 @@ void Search::GatherData(const GameState& state, ComputationResult& result, bool 
     data.probabilities = result.target_policy_dist;
     data.wave = state.GetWave();
     data.rule_set = state.GetRuleSet();
+    data.button_available = state.IsButtonAvailable();
     data.kld = result.policy_kld;
 
     // Fill resign count

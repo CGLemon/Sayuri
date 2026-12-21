@@ -159,6 +159,7 @@ public:
     int GetLastMove() const;
     int GetKoMove() const;
     int GetPasses() const;
+    bool IsButtonAvailable() const;
     std::uint64_t GetKoHash() const;
     std::uint64_t GetHash() const;
     int GetPrisoner(const int color) const;

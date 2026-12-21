@@ -19,6 +19,9 @@ std::array<Zobrist::KEY, Zobrist::kZobristSize> Zobrist::kKoMove;
 std::array<Zobrist::KEY, 5> Zobrist::KPass;
 std::array<Zobrist::KEY, 2> Zobrist::KScoringRule;
 std::array<Zobrist::KEY, 3> Zobrist::kTax;
+Zobrist::KEY Zobrist::kButtonRule;
+Zobrist::KEY Zobrist::kCapture;
+std::array<Zobrist::KEY, 4> Zobrist::kButton;
 std::array<Zobrist::KEY, Zobrist::kZobristSize> Zobrist::kKomi;
 
 template <typename T> bool Collision(std::vector<T>& array) {
@@ -69,6 +72,13 @@ void Zobrist::Initialize() {
 
         for (int i = 0; i < 3; ++i) {
             buf.emplace_back(kTax[i] = rng.Generate());
+        }
+
+        buf.emplace_back(kButtonRule = rng.Generate());
+        buf.emplace_back(kCapture = rng.Generate());
+
+        for (int i = 0; i < 4; ++i) {
+            buf.emplace_back(kButton[i] = rng.Generate());
         }
 
         if (!Collision(buf)) {

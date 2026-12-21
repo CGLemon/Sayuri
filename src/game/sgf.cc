@@ -227,12 +227,13 @@ SgfNode* SgfNode::GetChild(unsigned int index) {
 // This follows the entire line, and doesn't really need the intermediate
 // states, just the moves. As a consequence, states that contain more than
 // just moves won't have any effect.
-GameState SgfNode::GetMainLineState(unsigned int movenum) {
+GameState SgfNode::GetMainLineState(unsigned int movenum, const RuleSet& rule_set) {
     auto link = this;
 
     // This initializes a starting state from a GameState and
     // sets up the game history.
     GameState main_state = GetState();
+    main_state.SetRuleSet(rule_set);
 
     for (unsigned int i = 0; i <= movenum && link != nullptr; i++) {
         // root position has no associated move
@@ -496,20 +497,17 @@ Sgf& Sgf::Get() {
 
 GameState Sgf::FromFile(std::string filename, unsigned int movenum, const RuleSet& rule_set) {
     auto node = SgfParser::Get().ParseFromFile(filename);
-    auto state = node->GetMainLineState(movenum);
-    if (const auto sgf_rule_set = node->GetRuleSet()) {
-        state.SetRuleSet(*sgf_rule_set);
-    } else {
+    const auto sgf_rule_set = node->GetRuleSet();
+    if (!sgf_rule_set) {
         LOGGING << "The SGF has no RU that Sayuri reads, so the rule stays " << rule_set.ToString()
                 << ".\n";
-        state.SetRuleSet(rule_set);
     }
-    return state;
+    return node->GetMainLineState(movenum, sgf_rule_set.value_or(rule_set));
 }
 
 GameState Sgf::FromString(std::string sgfstring, unsigned int movenum) {
     auto node = SgfParser::Get().ParseFromString(sgfstring);
-    return node->GetMainLineState(movenum);
+    return node->GetMainLineState(movenum, RuleSet{});
 }
 
 template <typename T> std::string MakePropertyString(std::string property, T value) {

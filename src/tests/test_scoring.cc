@@ -175,3 +175,13 @@ UNITEST(Scoring, TerritoryRemovesTheStonesTheCleanupEndGivesAway) {
     EXPECT_NEAR(result.black_score, -5.f, 1e-4f);
     EXPECT_NEAR(result.map[IndexOf(board, "A5")], 1.f, 1e-4f);
 }
+
+UNITEST(Scoring, DeadStonesCountAsCapturedButNotOnTheMap) {
+    // White A5 is dead in the eye of the pass-alive black string.
+    const auto board = MakeBoard({"O.X.X", "..XXX", "XXX..", ".....", "....."});
+    const auto rule_set = std::string{"scoring=area,capture=2"};
+
+    EXPECT_NEAR(Score(board, "chinese").black_score, 25.f, 1e-4f);
+    EXPECT_NEAR(Score(board, rule_set).black_score, 27.f, 1e-4f);
+    EXPECT_NEAR(MapAt(board, rule_set, "A5"), 1.f, 1e-4f);
+}

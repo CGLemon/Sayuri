@@ -15,7 +15,9 @@ RegionMap ComputeRegionMap(const Board& board);
 
 struct ScoreResult {
     std::vector<float> map; // per index, black's view
-    float black_score;      // black minus white on the board; no komi and no penalty
+    // Black minus white on the board, plus the capture reward of the dead stones; no komi
+    // and no penalty.
+    float black_score;
 };
 
 // 'cleanup_end' is the region map of the end board after the cleanup of territory

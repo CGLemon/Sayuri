@@ -59,6 +59,7 @@ void Board::ResetBasicData() {
     last_move_2_ = kNullVertex;
     to_move_ = kBlack;
     passes_ = 0;
+    button_ = ButtonState::kNone;
 
     const int x_shift = GetLetterBoxSize();
     directions_[0] = (-x_shift);
@@ -377,6 +378,7 @@ std::uint64_t Board::ComputeHash(int komove, std::function<int(int)> transform) 
     res ^= Zobrist::kPrisoner[kBlack][GetPrisoner(kBlack)];
     res ^= Zobrist::kPrisoner[kWhite][GetPrisoner(kWhite)];
     res ^= Zobrist::KPass[GetPasses()];
+    res ^= Zobrist::kButton[static_cast<int>(button_)];
     res ^= Zobrist::kKoMove[transform(komove)];
 
     return res;
@@ -1464,6 +1466,20 @@ int Board::UpdateBoard(const int vtx, const int color) {
     return kNullVertex;
 }
 
+void Board::EnableButton(const bool enabled) {
+    if (!enabled) {
+        SetButton(ButtonState::kNone);
+    } else if (button_ == ButtonState::kNone) {
+        SetButton(ButtonState::kAvailable);
+    }
+}
+
+void Board::SetButton(const ButtonState button) {
+    hash_ ^= Zobrist::kButton[static_cast<int>(button_)];
+    hash_ ^= Zobrist::kButton[static_cast<int>(button)];
+    button_ = button;
+}
+
 void Board::SetPasses(int val) {
     if (val > 4) {
         val = 4;
@@ -1488,7 +1504,12 @@ void Board::PlayMoveAssumeLegal(const int vtx, const int color) {
     const int old_ko_move = ko_move_;
 
     if (vtx == kPass) {
-        IncrementPasses();
+        if (button_ == ButtonState::kAvailable) {
+            SetButton(color == kBlack ? ButtonState::kPressedByBlack
+                                      : ButtonState::kPressedByWhite);
+        } else {
+            IncrementPasses();
+        }
         ko_move_ = kNullVertex;
     } else {
         if (GetPasses() != 0) {

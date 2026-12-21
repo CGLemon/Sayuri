@@ -11,6 +11,9 @@
 #include "game/types.h"
 #include "game/zobrist.h"
 
+// The button of Button Go.
+enum class ButtonState : int { kNone = 0, kAvailable, kPressedByBlack, kPressedByWhite };
+
 class Board {
 public:
     // Reset the board size and clear the board.
@@ -51,6 +54,11 @@ public:
     // Number of accumulated pass move played.  Will reture 0 if last
     // move is not pass move.
     int GetPasses() const;
+
+    // Under a rule with the button, the first pass presses it and does not count as a
+    // pass. Enabling keeps a button that is already pressed.
+    void EnableButton(const bool enabled);
+    ButtonState GetButton() const;
 
     // Get ko hash.
     std::uint64_t GetKoHash() const;
@@ -304,6 +312,8 @@ private:
     // The accumulated passes number.
     int passes_;
 
+    ButtonState button_;
+
     // The move number.
     int move_number_;
 
@@ -416,6 +426,8 @@ private:
 
     // Update Zobrist key for pass move.
     void UpdateZobristPass(const int new_pass, const int old_pass);
+
+    void SetButton(const ButtonState button);
 
     // Compute all pass-alive string.
     // Mark all vital regions of pass-alive string if 'mark_vitals' is true.
@@ -588,6 +600,10 @@ inline int Board::GetKoMove() const {
 
 inline int Board::GetPasses() const {
     return passes_;
+}
+
+inline ButtonState Board::GetButton() const {
+    return button_;
 }
 
 inline std::uint64_t Board::GetKoHash() const {

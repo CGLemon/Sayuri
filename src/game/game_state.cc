@@ -127,6 +127,8 @@ bool GameState::UndoMove() {
         comments_.resize(move_number_);
 
         board_ = *game_history_[move_number_ - 1];
+        // SetRuleSet() may have changed the button after this board was saved.
+        board_.EnableButton(rule_set_.HasButton());
 
         winner_ = kUndecide;
         move_number_--;
@@ -350,6 +352,7 @@ void GameState::SetHandicap(int handicap) {
 }
 
 void GameState::SetRuleSet(const RuleSet& rule_set) {
+    board_.EnableButton(rule_set.HasButton());
     rule_set_ = rule_set;
 }
 
@@ -708,6 +711,12 @@ float GameState::GetPenalty(int scoring_rule) const {
     if (scoring_rule == kArea) {
         penalty += handicap_;
     }
+    if (board_.GetButton() == ButtonState::kPressedByBlack) {
+        penalty -= 0.5f;
+    } else if (board_.GetButton() == ButtonState::kPressedByWhite) {
+        penalty += 0.5f;
+    }
+    penalty -= rule_set_.GetCapture() * (board_.GetPrisoner(kBlack) - board_.GetPrisoner(kWhite));
     return penalty;
 }
 
@@ -784,6 +793,10 @@ int GameState::GetPasses() const {
 
 std::uint64_t GameState::GetKoHash() const {
     return board_.GetKoHash();
+}
+
+bool GameState::IsButtonAvailable() const {
+    return board_.GetButton() == ButtonState::kAvailable;
 }
 
 std::uint64_t GameState::GetHash() const {
@@ -873,7 +886,8 @@ void GameState::PushComment() {
 }
 
 float GameState::GetWave() const {
-    if (GetScoringRule() == kTerritory || rule_set_.HasBoundaryTax()) {
+    if (GetScoringRule() == kTerritory || rule_set_.HasBoundaryTax() ||
+        std::fmod(rule_set_.GetCapture(), 2.f) != 0.f) {
         return 0.f;
     }
 

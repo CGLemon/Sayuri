@@ -218,5 +218,15 @@ ComputeScore(const Board& board, const RuleSet& rule_set, const RegionMap* clean
     for (const auto value : result.map) {
         result.black_score += value;
     }
+
+    // The stones that the cleanup end or the map gives away count as captured.
+    auto captured_balance = 0;
+    for (int idx = 0; idx < num_intersections; ++idx) {
+        const auto state = GetStateAt(board, idx);
+        if (IsPlayer(state) && (GetStateAt(scoring_board, idx) != state || owner[idx] != state)) {
+            captured_balance += state == kWhite ? 1 : -1;
+        }
+    }
+    result.black_score += rule_set.GetCapture() * captured_balance;
     return result;
 }

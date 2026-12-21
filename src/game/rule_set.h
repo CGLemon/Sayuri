@@ -32,6 +32,9 @@ public:
     bool HasSekiTax() const;
     bool HasGroupTax() const;
     bool HasBoundaryTax() const;
+    bool HasButton() const;
+    // The points of each captured stone.
+    float GetCapture() const;
 
     // The name if one matches, else the rule set without the keys at their default.
     std::string ToString() const;
@@ -40,10 +43,15 @@ public:
 
 private:
     // Throws when the combination is illegal.
-    RuleSet(const ScoringRuleType scoring, const std::array<bool, 3>& taxes);
+    RuleSet(const ScoringRuleType scoring,
+            const std::array<bool, 3>& taxes,
+            const bool button,
+            const float capture);
 
     void Validate() const;
 
     ScoringRuleType scoring_{kArea};
     std::array<bool, 3> taxes_{}; // seki, group and boundary
+    bool button_{false};
+    float capture_{0.f};
 };

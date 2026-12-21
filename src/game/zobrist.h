@@ -25,6 +25,10 @@ public:
     static std::array<KEY, 2> KScoringRule;
     // seki, group and boundary
     static std::array<KEY, 3> kTax;
+    static KEY kButtonRule;
+    static KEY kCapture;
+    // Indexed by ButtonState.
+    static std::array<KEY, 4> kButton;
     static std::array<KEY, kZobristSize> kKomi;
 
     static void Initialize();

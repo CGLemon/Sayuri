@@ -57,11 +57,63 @@ UNITEST(RuleSet, ToStringWritesTheRuleSetInFixedOrder) {
               "scoring=area,tax=seki+group+boundary");
 }
 
-UNITEST(RuleSet, EveryLegalRuleSetReadsBackFromItsString) {
-    const auto rule_sets = RuleSet::Expand("scoring=any,tax=any");
+UNITEST(RuleSet, ButtonAndCaptureAreReadAndDefaultOff) {
+    const auto rule_set = RuleSet::FromRuleSet("capture=1.5,button=true,scoring=area");
 
-    // 16 combinations, minus the 4 of territory with the boundary tax.
-    EXPECT_EQ(rule_sets.size(), std::size_t{12});
+    EXPECT_TRUE(rule_set.HasButton());
+    EXPECT_NEAR(rule_set.GetCapture(), 1.5f, 1e-6f);
+    EXPECT_FALSE(RuleSet{}.HasButton());
+    EXPECT_NEAR(RuleSet{}.GetCapture(), 0.f, 1e-6f);
+    EXPECT_FALSE(RuleSet::FromRuleSet("scoring=area,button=false").HasButton());
+}
+
+UNITEST(RuleSet, ToStringWritesButtonAndCaptureLast) {
+    EXPECT_EQ(RuleSet::FromRuleSet("capture=0.5,button=true,tax=seki,scoring=area").ToString(),
+              "scoring=area,tax=seki,button=true,capture=0.5");
+    EXPECT_EQ(RuleSet::FromRuleSet("scoring=area,capture=2.0").ToString(),
+              "scoring=area,capture=2");
+    EXPECT_EQ(RuleSet::FromRuleSet("scoring=territory,capture=1").ToString(),
+              "scoring=territory,capture=1");
+    EXPECT_EQ(RuleSet::FromRuleSet("scoring=area,button=false,capture=0").ToString(), "chinese");
+}
+
+UNITEST(RuleSet, CaptureIsAHalfPointMultipleUpToTwo) {
+    for (const auto* text : {"scoring=area,capture=0",
+                             "scoring=area,capture=0.5",
+                             "scoring=area,capture=1",
+                             "scoring=area,capture=1.5",
+                             "scoring=area,capture=2",
+                             "scoring=area,capture=2e0"}) {
+        EXPECT_NO_THROW(RuleSet::FromRuleSet(text));
+    }
+    for (const auto* text : {"scoring=area,capture=-0.5",
+                             "scoring=area,capture=2.5",
+                             "scoring=area,capture=3",
+                             "scoring=area,capture=0.2",
+                             "scoring=area,capture=nan",
+                             "scoring=area,capture=inf",
+                             "scoring=area,capture=two",
+                             "scoring=area,capture=2x",
+                             "scoring=area,capture= 2"}) {
+        EXPECT_THROW(RuleSet::FromRuleSet(text));
+    }
+}
+
+UNITEST(RuleSet, TerritoryWithButtonThrows) {
+    EXPECT_THROW(RuleSet::FromRuleSet("scoring=territory,button=true"));
+    EXPECT_NO_THROW(RuleSet::FromRuleSet("scoring=territory,button=false"));
+    EXPECT_NO_THROW(RuleSet::FromRuleSet("scoring=territory,capture=2"));
+    EXPECT_NO_THROW(RuleSet::FromRuleSet("scoring=area,tax=seki+boundary,button=true,capture=2"));
+}
+
+UNITEST(RuleSet, EveryLegalRuleSetReadsBackFromItsString) {
+    auto rule_sets = RuleSet::Expand("scoring=any,tax=any,button=any");
+    const auto with_capture = RuleSet::Expand("scoring=any,tax=any,button=any,capture=0.5");
+    rule_sets.insert(std::end(rule_sets), std::begin(with_capture), std::end(with_capture));
+
+    // Each 16 scoring and tax combinations, minus the 4 of territory with the boundary tax,
+    // and the 8 of area with the button.
+    EXPECT_EQ(rule_sets.size(), std::size_t{40});
     for (const auto& rule_set : rule_sets) {
         EXPECT_TRUE(RuleSet::FromText(rule_set.ToString()) == rule_set);
     }
@@ -85,8 +137,12 @@ UNITEST(RuleSet, FormatErrorsThrow) {
                              "scoring= area",
                              "Scoring=area",
                              "scoring=Area",
-                             "scoring=area,button=true",
-                             "scoring=area,capture=2"}) {
+                             "scoring=area,button=yes",
+                             "scoring=area,button=True",
+                             "scoring=area,button=",
+                             "scoring=area,button=true,button=false",
+                             "scoring=area,capture=",
+                             "scoring=area,capture=1,capture=1"}) {
         EXPECT_THROW(RuleSet::FromRuleSet(text));
     }
 }
@@ -101,6 +157,7 @@ UNITEST(RuleSet, TerritoryWithBoundaryTaxThrows) {
 UNITEST(RuleSet, AnyIsRejectedOutsideExpand) {
     EXPECT_THROW(RuleSet::FromRuleSet("scoring=any"));
     EXPECT_THROW(RuleSet::FromRuleSet("scoring=area,tax=any"));
+    EXPECT_THROW(RuleSet::FromRuleSet("scoring=area,button=any"));
     EXPECT_THROW(RuleSet::FromText("scoring=any"));
     EXPECT_THROW(RuleSet::FromName("any"));
 }
@@ -131,10 +188,19 @@ UNITEST(RuleSet, ExpandTaxAnyGivesEveryCombination) {
     EXPECT_EQ(ToStrings(rule_sets).count("chinese"), std::size_t{1});
 }
 
+UNITEST(RuleSet, ExpandButtonAnyKeepsTheCapture) {
+    EXPECT_TRUE(
+        ToStrings(RuleSet::Expand("scoring=area,button=any,capture=2")) ==
+        (std::set<std::string>{"scoring=area,capture=2", "scoring=area,button=true,capture=2"}));
+}
+
 UNITEST(RuleSet, ExpandSkipsIllegalCombinations) {
     EXPECT_TRUE(ToStrings(RuleSet::Expand("scoring=any,tax=boundary")) ==
                 (std::set<std::string>{"scoring=area,tax=boundary"}));
     EXPECT_EQ(RuleSet::Expand("scoring=territory,tax=any").size(), std::size_t{4});
+    EXPECT_TRUE(
+        ToStrings(RuleSet::Expand("scoring=any,button=any")) ==
+        (std::set<std::string>{"chinese", "scoring=area,button=true", "scoring=territory"}));
 }
 
 UNITEST(RuleSet, ExpandWithoutAnyGivesOneRuleSet) {
@@ -154,6 +220,8 @@ UNITEST(RuleSet, ExpandThrowsOnFormatErrors) {
     EXPECT_THROW(RuleSet::Expand("scoring=area,tax=seki+any"));
     EXPECT_THROW(RuleSet::Expand("scoring=area,tax=any+any"));
     EXPECT_THROW(RuleSet::Expand("japanese"));
+    EXPECT_THROW(RuleSet::Expand("scoring=area,capture=any"));
+    EXPECT_THROW(RuleSet::Expand("scoring=territory,button=true"));
 }
 
 UNITEST(RuleSet, WithScoringAreaKeepsTheTaxes) {
@@ -161,12 +229,17 @@ UNITEST(RuleSet, WithScoringAreaKeepsTheTaxes) {
     EXPECT_TRUE(RuleSet::FromRuleSet("scoring=territory,tax=group").WithScoring(kArea) ==
                 RuleSet::FromRuleSet("scoring=area,tax=group"));
     EXPECT_THROW(RuleSet::FromName("sunjang").WithScoring(kTerritory));
+    EXPECT_TRUE(RuleSet::FromRuleSet("scoring=territory,capture=2").WithScoring(kArea) ==
+                RuleSet::FromRuleSet("scoring=area,capture=2"));
 }
 
 UNITEST(RuleSet, EachRuleSetHasItsOwnHash) {
     auto hashes = std::vector<std::uint64_t>{};
-    for (const auto& rule_set : RuleSet::Expand("scoring=any,tax=any")) {
-        hashes.emplace_back(rule_set.GetHash());
+    for (const auto* capture : {"0", "0.5", "1", "1.5", "2"}) {
+        for (const auto& rule_set :
+             RuleSet::Expand(std::string{"scoring=any,tax=any,button=any,capture="} + capture)) {
+            hashes.emplace_back(rule_set.GetHash());
+        }
     }
     std::sort(std::begin(hashes), std::end(hashes));
 
