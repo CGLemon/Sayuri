@@ -83,8 +83,7 @@ void Network::Initialize(const std::string& weightsfile) {
     if (!dnn_weights->loaded) {
         dnn_weights.reset();
         dnn_weights = nullptr;
-        no_cache_ = false; // Disable cache because it is not
-                           // effect on dummy forwarding pipe.
+        no_cache_ = true; // The dummy forward returns random numbers.
     }
 
     // Initialize the NN forward pipe.
