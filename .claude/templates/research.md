@@ -4,7 +4,7 @@ research.md describes how the system works today, using facts from code, tests, 
 
 ## Rules
 
-- Work from descriptive questions about the existing system, derived from task.md. Keep the desired change out of research.md so research stays objective.
+- Work from descriptive questions about the existing system, derived from task.md or question.md. Keep the desired change out of research.md so research stays objective.
 - Done when every question has an answer or is listed as open.
 
 ## Template
@@ -14,7 +14,7 @@ research.md describes how the system works today, using facts from code, tests, 
 
 ## Questions
 
-<Descriptive questions about the existing system, derived from task.md.>
+<Descriptive questions about the existing system, derived from task.md or question.md.>
 
 ## Findings
 

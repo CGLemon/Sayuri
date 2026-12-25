@@ -2,6 +2,8 @@
 
 One feature, task to PR. Replace `<date>` and `<feature>` with your own, e.g. `ai_context/2026-12-18_ladder_detection/`. The conventions in `.claude/rules/ai_context.md` apply.
 
+For a study that answers a research question with experiments, use `.claude/flows/experiment_flow.md` instead.
+
 ## 1. Draft the task
 
 ```
@@ -47,12 +49,6 @@ Review the plans before implementing.
 ```
 
 Repeat step 6 for each phase. Every phase commits to the same branch.
-
-To implement the remaining phases in one go, run this instead. It moves to the next phase while each review is clean, and stops after the first phase whose review raises anything.
-
-```
-[skill implement-phases] ai_context/<date>_<feature>/plan-phase-<N>.md
-```
 
 ## 7. PR
 

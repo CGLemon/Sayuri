@@ -30,6 +30,7 @@ These guides are not loaded automatically. Read the matching guide before starti
 | Add or edit a file under `src/tests/` | [docs/agents/TESTING.md](docs/agents/TESTING.md) | The `UNITEST` harness, the `EXPECT_*` assertions, and where test code belongs |
 | Add or change a network structure (a block, layer, head, or weight-file entry), or change how a backend computes one (a forward pipe, layer, kernel, or precision setting), e.g. in `train/torch/network/`, `src/neural/description.h`, `src/neural/loader.cc`, or a backend under `src/neural/blas/`, `src/neural/cuda/`, or `src/neural/trt/` | [docs/agents/NETWORK_VALIDATION.md](docs/agents/NETWORK_VALIDATION.md) | The Python-vs-C++ parity procedure, its negative control, and known pitfalls |
 | Start a feature that goes from a task to a PR through working docs in `ai_context/` | [.claude/flows/feature_flow.md](.claude/flows/feature_flow.md) | The prompt for each step, from `task.md` through the phase plans to the PR, and the skill each step uses |
+| Start a study that answers a question with experiment runs through working docs in `ai_context/` | [.claude/flows/experiment_flow.md](.claude/flows/experiment_flow.md) | The prompt for each step, from `question.md` through the experiment rounds to `report.md`, and the skill each step uses |
 
 ## Quick Commands
 
