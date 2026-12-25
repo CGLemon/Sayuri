@@ -254,13 +254,12 @@ ComputationResult Search::Computation(int playouts, Search::OptionTag tag) {
 
     // Remove all pass moves if we don't want to stop
     // the search.
-    int num_removed_passes = 0;
+    const auto initial_state = root_state_; // copy
     if (tag & kForced) {
         while (root_state_.GetPasses() >= 2) {
             // Remove double pass move.
             root_state_.UndoMove();
             root_state_.UndoMove();
-            num_removed_passes += 2;
         }
     }
 
@@ -423,9 +422,8 @@ ComputationResult Search::Computation(int playouts, Search::OptionTag tag) {
 
     // Recover the search status.
     if (tag & kForced) {
-        for (int i = 0; i < num_removed_passes; ++i) {
-            root_state_.PlayMove(kPass);
-        }
+        // Playing the passes again would lose the cleanup end.
+        root_state_ = initial_state;
     }
     if (tag & kNoExploring) {
         std::swap(param_, no_exploring_param_);

@@ -807,6 +807,7 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
         const auto num_intersections = board_size * board_size;
         const auto ave_pol = 1.f / num_intersections;
 
+        auto fork_state = agent_->GetState();
         auto first = true;
         auto wdl_rating = std::ostringstream{};
 
@@ -814,9 +815,9 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
             const auto vtx = agent_->GetState().IndexToVertex(idx);
             auto prob = result.probabilities[idx];
             if (prob > ave_pol) {
-                if (agent_->GetState().PlayMove(vtx)) {
+                if (fork_state.PlayMove(vtx)) {
                     const auto next_result =
-                        agent_->GetNetwork().GetOutput(agent_->GetState(), Network::kDirect);
+                        agent_->GetNetwork().GetOutput(fork_state, Network::kDirect);
 
                     const float wdl = next_result.wdl_winrate;
                     if (!first) {
@@ -825,7 +826,7 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
                     wdl_rating << GoguiLable(1.f - wdl, agent_->GetState().VertexToText(vtx));
                     first = false;
 
-                    agent_->GetState().UndoMove();
+                    fork_state.UndoMove();
                 }
             }
         }
