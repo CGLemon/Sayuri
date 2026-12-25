@@ -21,7 +21,7 @@ public:
     SgfNode* GetChild(unsigned int index);
 
     // Replays the main line under the rule of RU, or else the chinese rule.
-    GameState GetMainLineState(unsigned int movenum);
+    GameState GetMainLineState(const unsigned int movenum);
 
     // The rule set of RU, if it is a name or a rule set that Sayuri writes, in any case.
     std::optional<RuleSet> GetRuleSet() const;
@@ -66,17 +66,17 @@ public:
     static Sgf& Get();
 
     // Get the main line state from the first game in the SGF file.
-    GameState FromFile(std::string filename, unsigned int movenum);
+    GameState FromFile(const std::string filename, const unsigned int movenum) const;
 
     // Get the main line state from the SGF string.
     GameState FromString(std::string sgfstring, unsigned int movenum);
 
-    // Import the game state to string. RU is the rule set, or with 'use_rule_name' the
-    // name if one matches.
-    std::string ToString(GameState& state, const bool use_rule_name = false);
+    // Import the game state to string.
+    std::string ToString(GameState& state, const bool use_rule_name = false) const;
 
     // Import the game state as SGF file.
-    void ToFile(std::string filename, GameState& state, const bool use_rule_name = false);
+    void
+    ToFile(const std::string filename, GameState& state, const bool use_rule_name = false) const;
 
     // Remove unused SGF elements for this program and save it.
     void CleanSgf(std::string in, std::string out);

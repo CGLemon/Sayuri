@@ -18,26 +18,25 @@ std::string WrittenRule(const std::string& rule_set, const bool use_rule_name) {
     return sgf.substr(begin, sgf.find(']', begin) - begin);
 }
 
-// 'rule' is a whole RU property, or empty.
-std::string SgfWithRule(const std::string& rule) {
-    return "(;GM[1]FF[4]SZ[9]KM[6]" + rule + ";B[ee];W[tt])";
+std::string SgfWithRule(const std::string& ru_property) {
+    return "(;GM[1]FF[4]SZ[9]KM[6]" + ru_property + ";B[ee];W[tt])";
 }
 
-std::string RuleFromString(const std::string& rule) {
-    return Sgf::Get().FromString(SgfWithRule(rule), 9999).GetRuleSet().ToString(false);
+std::string RuleFromString(const std::string& ru_property) {
+    return Sgf::Get().FromString(SgfWithRule(ru_property), 9999).GetRuleSet().ToString(false);
 }
 
-GameState StateFromFile(const std::string& rule) {
+GameState StateFromFile(const std::string& ru_property) {
     const auto filename =
         (std::filesystem::temp_directory_path() / "sayuri_test_rule.sgf").string();
-    std::ofstream{filename} << SgfWithRule(rule);
+    std::ofstream{filename} << SgfWithRule(ru_property);
     const auto state = Sgf::Get().FromFile(filename, 9999);
     std::filesystem::remove(filename);
     return state;
 }
 
-std::string RuleFromFile(const std::string& rule) {
-    return StateFromFile(rule).GetRuleSet().ToString(false);
+std::string RuleFromFile(const std::string& ru_property) {
+    return StateFromFile(ru_property).GetRuleSet().ToString(false);
 }
 
 } // namespace

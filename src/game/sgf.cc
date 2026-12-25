@@ -231,7 +231,7 @@ SgfNode* SgfNode::GetChild(unsigned int index) {
 // This follows the entire line, and doesn't really need the intermediate
 // states, just the moves. As a consequence, states that contain more than
 // just moves won't have any effect.
-GameState SgfNode::GetMainLineState(unsigned int movenum) {
+GameState SgfNode::GetMainLineState(const unsigned int movenum) {
     auto link = this;
 
     // This initializes a starting state from a GameState and
@@ -500,13 +500,14 @@ Sgf& Sgf::Get() {
     return sgf;
 }
 
-GameState Sgf::FromFile(std::string filename, unsigned int movenum) {
+GameState Sgf::FromFile(const std::string filename, const unsigned int movenum) const {
     auto node = SgfParser::Get().ParseFromFile(filename);
+    const auto state = node->GetMainLineState(movenum);
     if (!node->GetRuleSet()) {
         LOGGING << "The SGF has no RU that Sayuri reads, so the rule is "
                 << RuleSet{}.ToString(false) << ".\n";
     }
-    return node->GetMainLineState(movenum);
+    return state;
 }
 
 GameState Sgf::FromString(std::string sgfstring, unsigned int movenum) {
@@ -533,7 +534,7 @@ MakePropertyVetexListString(std::string property, std::vector<int> vertex_list, 
     return out.str();
 }
 
-std::string Sgf::ToString(GameState& state, const bool use_rule_name) {
+std::string Sgf::ToString(GameState& state, const bool use_rule_name) const {
     auto out = std::ostringstream{};
     auto& history = state.GetHistory();
     auto bot_name = GetProgramName() + " " + GetProgramVersion();
@@ -611,7 +612,7 @@ std::string Sgf::ToString(GameState& state, const bool use_rule_name) {
     return out.str();
 }
 
-void Sgf::ToFile(std::string filename, GameState& state, const bool use_rule_name) {
+void Sgf::ToFile(const std::string filename, GameState& state, const bool use_rule_name) const {
     std::ofstream out(filename.c_str(), std::ofstream::app | std::ofstream::out);
     if (out.is_open()) {
         out << ToString(state, use_rule_name) << std::endl;
