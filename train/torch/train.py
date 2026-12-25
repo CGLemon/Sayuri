@@ -376,12 +376,12 @@ class TrainingPipe():
         info += " soft aux prob loss: {:.4f},".format(metrics["soft_aux_prob_loss"])
         info += " optimistic loss: {:.4f},".format(metrics["optimistic_loss"])
         info += " ownership loss: {:.4f},".format(metrics["ownership_loss"])
+        if "scoring_loss" in metrics:
+            info += " scoring loss: {:.4f},".format(metrics["scoring_loss"])
         info += " wdl loss: {:.4f},".format(metrics["wdl_loss"])
         info += " Q values loss: {:.4f},".format(metrics["q_vals_loss"])
         info += " scores loss: {:.4f},".format(metrics["scores_loss"])
         info += " errors loss: {:.4f}".format(metrics["errors_loss"])
-        if "scoring_loss" in metrics:
-            info += ", scoring loss: {:.4f}".format(metrics["scoring_loss"])
         return info
 
     def _get_current_metrics(self, speed, running_loss_dict):
