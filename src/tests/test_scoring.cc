@@ -3,15 +3,38 @@
 
 #include "game/board.h"
 #include "game/rule_set.h"
-#include "game/scoring.h"
 #include "game/types.h"
 #include "tests/board_rows.h"
 #include "tests/unitest.h"
 
 namespace {
 
-ScoreResult Score(const Board& board, const std::string& rule_set) {
-    return ComputeScore(board, RuleSet::FromText(rule_set), nullptr);
+struct JudgedArea {
+    std::vector<int> owner;
+    std::vector<int> region;
+};
+
+struct ScoredArea {
+    std::vector<float> map;
+    float black_score;
+};
+
+JudgedArea Judge(const Board& board) {
+    auto judged = JudgedArea{};
+    board.ComputeOwnerArea(judged.owner, {});
+    board.ComputeRegionArea(judged.region, judged.owner);
+    return judged;
+}
+
+ScoredArea Score(const Board& board, const RuleSet& rule_set, const JudgedArea& cleanup_end) {
+    auto scored = ScoredArea{};
+    scored.black_score =
+        board.ComputeScoreArea(scored.map, rule_set, cleanup_end.owner, cleanup_end.region);
+    return scored;
+}
+
+ScoredArea Score(const Board& board, const std::string& rule_set) {
+    return Score(board, RuleSet::FromText(rule_set), JudgedArea{});
 }
 
 float MapAt(const Board& board, const std::string& rule_set, const std::string& point) {
@@ -27,7 +50,7 @@ Board MakeConnectedKoBoard() {
 
 UNITEST(Scoring, SekiRegionsAreNotIndependent) {
     const auto board = MakeBoard(kSmallSekiRows);
-    const auto region_map = ComputeRegionMap(board);
+    const auto region_map = Judge(board);
 
     EXPECT_EQ(region_map.owner[IndexOf(board, "A3")], static_cast<int>(kWhite));
     EXPECT_EQ(region_map.owner[IndexOf(board, "C3")], static_cast<int>(kEmpty));
@@ -73,7 +96,7 @@ UNITEST(Scoring, EnclosingSeki) {
                                   "XOOOOOO.X",
                                   "XXXXXXXX."});
 
-    for (const auto region : ComputeRegionMap(board).region) {
+    for (const auto region : Judge(board).region) {
         EXPECT_EQ(region, -1);
     }
     EXPECT_NEAR(Score(board, "chinese").black_score, 16.f, 1e-4f);
@@ -87,7 +110,7 @@ UNITEST(Scoring, EnclosingSeki) {
 UNITEST(Scoring, OwnStringInAtariMakesItsRegionDependent) {
     // The black string has the only liberty B5.
     const auto board = MakeBoard({"X.XO.", "XXXO.", "OOOO.", ".....", "....."});
-    const auto region_map = ComputeRegionMap(board);
+    const auto region_map = Judge(board);
 
     EXPECT_EQ(region_map.owner[IndexOf(board, "B5")], static_cast<int>(kBlack));
     EXPECT_EQ(region_map.region[IndexOf(board, "B5")], -1);
@@ -98,7 +121,7 @@ UNITEST(Scoring, OwnStringInAtariMakesItsRegionDependent) {
 
 UNITEST(Scoring, GroupTaxCostsEachIndependentRegionTwoPoints) {
     const auto board = MakeBoard(std::vector<std::string>(7, ".XO.OX."));
-    const auto region_map = ComputeRegionMap(board);
+    const auto region_map = Judge(board);
 
     EXPECT_NE(region_map.region[IndexOf(board, "A1")], -1);
     EXPECT_EQ(region_map.region[IndexOf(board, "B7")], region_map.region[IndexOf(board, "A1")]);
@@ -148,28 +171,27 @@ UNITEST(Scoring, BoundaryTaxKeepsTheStoneThatConnectsTheKo) {
 
 UNITEST(Scoring, TerritoryJudgesRegionsOnTheCleanupEnd) {
     const auto board = MakeBoard(kDameBeforeCleanupRows);
-    const auto cleanup_end = ComputeRegionMap(MakeBoard(kCleanupEndRows));
+    const auto cleanup_end = Judge(MakeBoard(kCleanupEndRows));
     const auto japanese = RuleSet::FromName("japanese");
 
-    const auto result = ComputeScore(board, japanese, &cleanup_end);
+    const auto result = Score(board, japanese, cleanup_end);
 
     EXPECT_NEAR(Score(board, "chinese").black_score, 0.f, 1e-4f);
     EXPECT_NEAR(Score(board, "japanese").black_score, 2.f, 1e-4f);
     EXPECT_NEAR(result.black_score, 0.f, 1e-4f);
     EXPECT_NEAR(result.map[IndexOf(board, "A1")], 1.f, 1e-4f);
     EXPECT_NEAR(result.map[IndexOf(board, "C3")], 0.f, 1e-4f);
-    EXPECT_NEAR(
-        ComputeScore(board, japanese.WithScoring(kArea), &cleanup_end).black_score, 2.f, 1e-4f);
+    EXPECT_NEAR(Score(board, japanese.WithScoring(kArea), cleanup_end).black_score, 2.f, 1e-4f);
 }
 
 UNITEST(Scoring, TerritoryRemovesTheStonesTheCleanupEndGivesAway) {
     // Black captures the dead A5 in the cleanup.
     const auto board = MakeBoard({"OXO..", ".XO..", ".XO..", ".XO..", ".XO.."});
     const auto end = MakeBoard({".XO..", "XXO..", ".XO..", ".XO..", ".XO.."});
-    const auto cleanup_end = ComputeRegionMap(end);
+    const auto cleanup_end = Judge(end);
     const auto territory = RuleSet::FromRuleSet("scoring=territory");
 
-    const auto result = ComputeScore(board, territory, &cleanup_end);
+    const auto result = Score(board, territory, cleanup_end);
 
     EXPECT_NEAR(Score(board, "scoring=territory").black_score, -11.f, 1e-4f);
     EXPECT_NEAR(result.black_score, -5.f, 1e-4f);

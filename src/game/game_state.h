@@ -7,7 +7,6 @@
 
 #include "game/board.h"
 #include "game/rule_set.h"
-#include "game/scoring.h"
 
 class GameState {
 public:
@@ -48,8 +47,8 @@ public:
 
     void SetRuleSet(const RuleSet& rule_set);
 
-    // Set the region map of the end board after the cleanup of territory scoring.
-    void SetCleanupEnd(const RegionMap& cleanup_end);
+    // Set the end board after the cleanup of territory scoring.
+    void SetCleanupEnd(const Board& cleanup_end);
 
     // Transfer GTP vertex string to vertex numeric.
     int TextToVertex(std::string text) const;
@@ -91,7 +90,7 @@ public:
     float GetFinalScore(const int color) const;
 
     // From black's view. Unlike the ownership, it has the taxes.
-    std::vector<float> GetScoringMap() const;
+    std::vector<float> GetScoreArea() const;
 
     // The safe area means both players do not need to play move in
     // it. It can be efficiently to end the a game if someone refuses
@@ -122,9 +121,9 @@ public:
     // Compute ownership based on Tromp Taylor rule.
     std::vector<int> GetOwnership() const;
 
-    // Compute ownership based on Tromp Taylor rule but without
-    // pass-dead and pass-alive area.
-    std::vector<int> GetRawOwnership() const;
+    // A move of the side to move that helps to capture a dead string, or kNullVertex.
+    // 'ownership' is from the view of the side to move.
+    int GetCaptureAllDeadMove(const std::vector<float>& ownership, const float threshold) const;
 
     // Remove the strings which is in the list. It will remove whole string
     // if one vertex is in the dead list.
@@ -203,9 +202,6 @@ private:
 
     std::string GetStateString() const;
 
-    // nullptr before the cleanup.
-    const RegionMap* GetCleanupEnd() const;
-
     std::vector<std::shared_ptr<const Board>> game_history_;
 
     std::vector<std::uint64_t> ko_hash_history_;
@@ -214,7 +210,9 @@ private:
 
     std::vector<std::string> comments_;
 
-    RegionMap cleanup_end_;
+    // Empty before the cleanup.
+    std::vector<int> cleanup_owner_;
+    std::vector<int> cleanup_region_;
 
     RuleSet rule_set_;
 

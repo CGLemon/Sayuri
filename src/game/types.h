@@ -85,6 +85,8 @@ constexpr std::uint32_t LadderBit(const LadderType type) {
 
 enum ScoringRuleType : std::uint8_t { kArea = 0, kTerritory = 1 };
 
+enum class ButtonState : int { kNone = 0, kAvailable, kPressedByBlack, kPressedByWhite };
+
 static constexpr int KLibertiesReset = 16384;
 
 #undef MAX_BOARD_SIZE

@@ -4,7 +4,6 @@
 
 #include "game/game_state.h"
 #include "game/rule_set.h"
-#include "game/scoring.h"
 #include "game/types.h"
 #include "game/zobrist.h"
 #include "tests/board_rows.h"
@@ -77,9 +76,9 @@ UNITEST(GameState, FinalScoreHasTheTaxesOfTheRuleSet) {
 UNITEST(GameState, ScoringMapHasTheTaxesButOwnershipDoesNot) {
     const auto state = MakeState(kSmallSekiRows, "japanese");
     const auto a3 = IndexOf(state.board_, "A3");
-    const auto scoring_map = state.GetScoringMap();
+    const auto scoring_map = state.GetScoreArea();
     const auto ownership = state.GetOwnership();
-    const auto chinese_map = MakeState(kSmallSekiRows, "chinese").GetScoringMap();
+    const auto chinese_map = MakeState(kSmallSekiRows, "chinese").GetScoreArea();
 
     EXPECT_NEAR(scoring_map[a3], 0.f, 1e-4f);
     EXPECT_EQ(ownership[a3], static_cast<int>(kWhite));
@@ -91,8 +90,8 @@ UNITEST(GameState, FinalScoreJudgesRegionsOnTheCleanupEnd) {
 
     // Black has played 2 stones more than white.
     EXPECT_NEAR(state.GetFinalScore(kBlack), 0.f, 1e-4f);
-    state.SetCleanupEnd(ComputeRegionMap(MakeBoard(kCleanupEndRows)));
-    const auto scoring_map = state.GetScoringMap();
+    state.SetCleanupEnd(MakeBoard(kCleanupEndRows));
+    const auto scoring_map = state.GetScoreArea();
 
     EXPECT_NEAR(state.GetFinalScore(kBlack), -2.f, 1e-4f);
     EXPECT_NEAR(scoring_map[IndexOf(state.board_, "A1")], 1.f, 1e-4f);
@@ -207,8 +206,7 @@ UNITEST(GameState, CapturedStonesGoIntoThePenalty) {
 UNITEST(GameState, DeadStonesAtTheEndCountAsCaptured) {
     // Black captures the dead A5 in the cleanup.
     const auto rows = std::vector<std::string>{"OXO..", ".XO..", ".XO..", ".XO..", ".XO.."};
-    const auto cleanup_end =
-        ComputeRegionMap(MakeBoard({".XO..", "XXO..", ".XO..", ".XO..", ".XO.."}));
+    const auto cleanup_end = MakeBoard({".XO..", "XXO..", ".XO..", ".XO..", ".XO.."});
     auto territory = MakeState(rows, "scoring=territory");
     auto capture = MakeState(rows, "scoring=territory,capture=2");
 
@@ -216,6 +214,21 @@ UNITEST(GameState, DeadStonesAtTheEndCountAsCaptured) {
     capture.SetCleanupEnd(cleanup_end);
 
     EXPECT_NEAR(capture.GetFinalScore(kBlack) - territory.GetFinalScore(kBlack), 2.f, 1e-4f);
+}
+
+UNITEST(GameState, CaptureAllDeadMoveTakesTheDeadStoneInALivingArea) {
+    // With a second liberty of A5 no move captures, and the pick is random.
+    auto state = MakeState({"O.X.X", "X.XXX", "XXX..", ".....", "....."}, "chinese");
+    auto without_dead = MakeState({"..X.X", "X.XXX", "XXX..", ".....", "....."}, "chinese");
+    const auto all_mine = std::vector<float>(25, 1.f);
+    const auto unsettled = std::vector<float>(25, 0.f);
+
+    state.SetToMove(kBlack);
+    without_dead.SetToMove(kBlack);
+
+    EXPECT_EQ(state.GetCaptureAllDeadMove(all_mine, 0.75f), state.TextToVertex("B5"));
+    EXPECT_EQ(state.GetCaptureAllDeadMove(unsettled, 0.75f), kNullVertex);
+    EXPECT_EQ(without_dead.GetCaptureAllDeadMove(all_mine, 0.75f), kNullVertex);
 }
 
 UNITEST(GameState, PenaltyOffsetCancelsButtonAndCapture) {

@@ -10,7 +10,6 @@
 #include <stack>
 
 #include "game/book.h"
-#include "game/scoring.h"
 #include "neural/encoder.h"
 #include "utils/format.h"
 #include "utils/kldivergence.h"
@@ -643,15 +642,20 @@ void Search::UpdateComputationResult(ComputationResult& result) const {
     auto safe_ownership = root_state_.GetOwnership();
     auto safe_area = root_state_.GetStrictSafeArea();
 
+    // owner value, 1 is mine, -1 is opp's.
+    auto judged_ownership = result.root_ownership;
+    for (int idx = 0; idx < num_intersections; ++idx) {
+        if (safe_area[idx]) {
+            judged_ownership[idx] = safe_ownership[idx] == color ? 1.f : -1.f;
+        }
+    }
+
     auto alive = std::vector<std::vector<int>>{};
     auto dead = std::vector<std::vector<int>>{};
 
     for (int idx = 0; idx < num_intersections; ++idx) {
         const auto vtx = root_state_.IndexToVertex(idx);
-
-        // owner value, 1 is mine, -1 is opp's.
-        const auto owner = safe_area[idx] == true ? 2 * (float)(safe_ownership[idx] == color) - 1
-                                                  : result.root_ownership[idx];
+        const auto owner = judged_ownership[idx];
         const auto state = root_state_.GetState(vtx);
 
         if (owner > kOwnershipThreshold) {
@@ -683,52 +687,8 @@ void Search::UpdateComputationResult(ComputationResult& result) const {
     result.dead_strings = dead;
 
     if (param_->capture_all_dead) {
-        // Generate the capture all dead move.
-        auto fill_moves = std::vector<int>{};
-        auto raw_ownership = root_state_.GetRawOwnership();
-
-        for (int idx = 0; idx < num_intersections; ++idx) {
-            const auto vtx = root_state_.IndexToVertex(idx);
-            const auto raw_owner = raw_ownership[idx];
-
-            // owner value, 1 is mine, -1 is opp's.
-            const auto owner = safe_area[idx] == true
-                                 ? 2 * (float)(safe_ownership[idx] == color) - 1
-                                 : result.root_ownership[idx];
-            if (owner > kOwnershipThreshold && root_state_.IsLegalMove(vtx, color)) {
-                if (raw_owner == kEmpty && root_state_.IsNeighborColor(vtx, color)) {
-                    // adjacent my string
-                    fill_moves.emplace_back(vtx);
-                }
-                if (raw_owner == (!color)) {
-                    // in the opp's eye
-                    fill_moves.emplace_back(vtx);
-                }
-            }
-        }
-        if (!fill_moves.empty()) {
-            // Randomize the remove the dead move list.
-            std::shuffle(std::begin(fill_moves), std::end(fill_moves), Random<>::Get());
-
-            // The capture move will be the first move.
-            std::sort(std::begin(fill_moves),
-                      std::end(fill_moves),
-                      [this, color](const int& v0, const int& v1) {
-                          int v0_cap = root_state_.board_.IsCaptureMove(v0, color);
-                          int v1_cap = root_state_.board_.IsCaptureMove(v1, color);
-                          return v0_cap > v1_cap;
-                      });
-
-            for (int move : fill_moves) {
-                auto fork_state = root_state_;
-                fork_state.PlayMove(move, color);
-                if (!fork_state.IsSuperko()) {
-                    // Find the first non-superko move.
-                    result.capture_all_dead_move = move;
-                    break;
-                }
-            }
-        }
+        result.capture_all_dead_move =
+            root_state_.GetCaptureAllDeadMove(judged_ownership, kOwnershipThreshold);
     }
 }
 
@@ -1154,7 +1114,7 @@ void Search::UpdateTerritoryHelper() {
     }
     auto end_state = root_state_;
     root_state_ = temp_state;
-    root_state_.SetCleanupEnd(ComputeRegionMap(end_state.board_));
+    root_state_.SetCleanupEnd(end_state.board_);
 }
 
 Parameters* Search::GetParams(bool no_exploring_param) {
@@ -1166,7 +1126,7 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
 
     // Compute the final status positions.
     auto ownership = root_state_.GetOwnership();
-    const auto scoring_map = root_state_.GetScoringMap();
+    const auto score_area = root_state_.GetScoreArea();
     auto num_intersections = root_state_.GetNumIntersections();
     auto winner = kUndecide;
     auto black_final_score = root_state_.GetFinalScore(kBlack);
@@ -1207,7 +1167,7 @@ void Search::GatherTrainingBuffer(std::vector<TrainingData>& chunk) {
             }
             // Rounds at random, so that the rounding has no bias.
             const auto scoring =
-                120.f * (buf.side_to_move == kBlack ? scoring_map[idx] : -scoring_map[idx]);
+                120.f * (buf.side_to_move == kBlack ? score_area[idx] : -score_area[idx]);
             const auto round_up = Random<>::Get().Roulette(scoring - std::floor(scoring));
             buf.scoring[idx] =
                 static_cast<std::int8_t>(std::floor(scoring) + (round_up ? 1.f : 0.f));

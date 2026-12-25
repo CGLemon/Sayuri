@@ -30,7 +30,8 @@ void GameState::Reset(const int boardsize, const float komi, const RuleSet& rule
     handicap_ = 0;
     move_number_ = 0;
     last_comment_.clear();
-    cleanup_end_ = RegionMap{};
+    cleanup_owner_.clear();
+    cleanup_region_.clear();
 }
 
 void GameState::SetBoardSize(const int boardsize) {
@@ -361,8 +362,9 @@ void GameState::SetRuleSet(const RuleSet& rule_set) {
     rule_set_ = rule_set;
 }
 
-void GameState::SetCleanupEnd(const RegionMap& cleanup_end) {
-    cleanup_end_ = cleanup_end;
+void GameState::SetCleanupEnd(const Board& cleanup_end) {
+    cleanup_end.ComputeOwnerArea(cleanup_owner_, {});
+    cleanup_end.ComputeRegionArea(cleanup_region_, cleanup_owner_);
 }
 
 bool GameState::IsGameOver() const {
@@ -531,21 +533,47 @@ bool GameState::PlayHandicapStones(std::vector<int> movelist_vertex,
 std::vector<int> GameState::GetOwnership() const {
     auto res = std::vector<int>(GetNumIntersections(), kInvalid);
 
-    if (const auto* cleanup_end = GetCleanupEnd()) {
-        board_.ComputeScoreArea(res, GetScoringRule(), cleanup_end->owner);
+    if (GetScoringRule() == kTerritory) {
+        board_.ComputeOwnerArea(res, cleanup_owner_);
     } else {
-        board_.ComputeScoreArea(res, kArea, std::vector<int>{});
+        board_.ComputeOwnerArea(res, {});
     }
 
     return res;
 }
 
-std::vector<int> GameState::GetRawOwnership() const {
-    auto res = std::vector<int>(GetNumIntersections(), kInvalid);
+int GameState::GetCaptureAllDeadMove(const std::vector<float>& ownership,
+                                     const float threshold) const {
+    const auto color = GetToMove();
 
-    board_.ComputeReachArea(res);
+    // Not the ownership of GetOwnership(), which gives a whole living area to one side and
+    // hides the dead stones in it.
+    auto reach_area = std::vector<int>(GetNumIntersections(), kInvalid);
+    board_.ComputeReachArea(reach_area);
 
-    return res;
+    auto moves = std::vector<int>{};
+    for (int idx = 0; idx < GetNumIntersections(); ++idx) {
+        const auto vtx = IndexToVertex(idx);
+        const auto beside_own_string = reach_area[idx] == kEmpty && IsNeighborColor(vtx, color);
+        const auto in_opponent_eye = reach_area[idx] == (!color);
+        if (ownership[idx] > threshold && IsLegalMove(vtx, color) &&
+            (beside_own_string || in_opponent_eye)) {
+            moves.emplace_back(vtx);
+        }
+    }
+    std::shuffle(std::begin(moves), std::end(moves), Random<>::Get());
+    std::stable_partition(std::begin(moves), std::end(moves), [&](const int vtx) {
+        return board_.IsCaptureMove(vtx, color);
+    });
+
+    for (const auto vtx : moves) {
+        auto fork_state = *this;
+        fork_state.PlayMove(vtx, color);
+        if (!fork_state.IsSuperko()) {
+            return vtx;
+        }
+    }
+    return kNullVertex;
 }
 
 void GameState::PlayRandomMove() {
@@ -672,17 +700,17 @@ void GameState::RemoveDeadStrings(std::vector<int>& dead_list) {
 }
 
 float GameState::GetFinalScore(const int color) const {
+    auto score_area = std::vector<float>{};
     const auto black_score =
-        ComputeScore(board_, rule_set_, GetCleanupEnd()).black_score - GetKomiWithPenalty();
+        board_.ComputeScoreArea(score_area, rule_set_, cleanup_owner_, cleanup_region_) -
+        GetKomiWithPenalty();
     return color == kBlack ? black_score : -black_score;
 }
 
-std::vector<float> GameState::GetScoringMap() const {
-    return ComputeScore(board_, rule_set_, GetCleanupEnd()).map;
-}
-
-const RegionMap* GameState::GetCleanupEnd() const {
-    return cleanup_end_.owner.empty() ? nullptr : &cleanup_end_;
+std::vector<float> GameState::GetScoreArea() const {
+    auto score_area = std::vector<float>{};
+    board_.ComputeScoreArea(score_area, rule_set_, cleanup_owner_, cleanup_region_);
+    return score_area;
 }
 
 int GameState::GetVertex(const int x, const int y) const {

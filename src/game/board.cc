@@ -1606,25 +1606,10 @@ void Board::ComputeReachArea(std::vector<int>& result) const {
     }
 }
 
-void Board::ComputeScoreArea(std::vector<int>& result,
-                             const int scoring,
-                             const std::vector<int>& territory_helper) const {
-    if (scoring == kTerritory) {
-        auto fork_board = new Board(*this);
-        auto dead_list = std::vector<int>{};
-        for (int y = 0; y < board_size_; ++y) {
-            for (int x = 0; x < board_size_; ++x) {
-                const auto vtx = GetVertex(x, y);
-                const auto idx = GetIndex(x, y);
-                if ((territory_helper[idx] == kBlack && GetState(vtx) == kWhite) ||
-                    (territory_helper[idx] == kWhite && GetState(vtx) == kBlack)) {
-                    dead_list.emplace_back(vtx);
-                }
-            }
-        }
-        fork_board->RemoveMarkedStrings(dead_list);
-        fork_board->ComputeScoreArea(result, kArea, territory_helper);
-        delete fork_board;
+void Board::ComputeOwnerArea(std::vector<int>& result,
+                             const std::vector<int>& cleanup_owner) const {
+    if (!cleanup_owner.empty()) {
+        CopyWithoutDeadStones(cleanup_owner).ComputeOwnerArea(result, {});
         return;
     }
     ComputeReachArea(result);

@@ -8,11 +8,10 @@
 #include <string>
 #include <vector>
 
+#include "game/rule_set.h"
 #include "game/strings.h"
 #include "game/types.h"
 #include "game/zobrist.h"
-
-enum class ButtonState : int { kNone = 0, kAvailable, kPressedByBlack, kPressedByWhite };
 
 class Board {
 public:
@@ -186,10 +185,22 @@ public:
     // Remove the marked strings from board.
     void RemoveMarkedStrings(std::vector<int>& marked);
 
-    // Compute score area based on Tromp Taylor rule.
-    void ComputeScoreArea(std::vector<int>& result,
-                          const int scoring,
-                          const std::vector<int>& territory_helper) const;
+    // Compute the owner of each point based on Tromp Taylor rule. The stones that
+    // 'cleanup_owner' gives to the other side are removed first; it is empty without a
+    // cleanup.
+    void ComputeOwnerArea(std::vector<int>& result, const std::vector<int>& cleanup_owner) const;
+
+    // Compute the id of the independent region of each point, or -1. 'owner' is the
+    // ComputeOwnerArea() of this board.
+    void ComputeRegionArea(std::vector<int>& result, const std::vector<int>& owner) const;
+
+    // Compute the points of each point after the taxes, from black's view. Return their sum
+    // plus the capture reward of the dead stones, without the komi and the penalty. The
+    // cleanup areas are empty without a cleanup, and only territory scoring uses them.
+    float ComputeScoreArea(std::vector<float>& result,
+                           const RuleSet& rule_set,
+                           const std::vector<int>& cleanup_owner,
+                           const std::vector<int>& cleanup_region) const;
 
     // Compute black area and white area.
     void ComputeReachArea(std::vector<int>& result) const;
@@ -256,6 +267,15 @@ private:
                           int spread_color,
                           std::vector<bool>& buf,
                           std::function<int(int)> Peek) const;
+
+    // Copy the board without the stones that 'owner' gives to the other side.
+    Board CopyWithoutDeadStones(const std::vector<int>& owner) const;
+
+    // The own stones that stay on the board under the boundary tax, for the independent
+    // regions only: the boundary stones, plus the stones put back because removing them
+    // would leave a string of the others with one liberty.
+    std::vector<bool> FindBoundaryStones(const std::vector<int>& owner,
+                                         const std::vector<int>& region) const;
 
     // The movement directions eight way.
     std::array<int, 8> directions_;
