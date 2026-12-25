@@ -159,15 +159,14 @@ float Board::ComputeScoreArea(std::vector<float>& result,
     auto black_score = std::accumulate(std::begin(result), std::end(result), 0.f);
 
     if (rule_set.HasGroupTax()) {
-        // Positive for black's territory and negative for white's.
-        auto territory_size = std::vector<int>(num_intersections_, 0);
+        auto territory_balance = std::vector<int>(num_intersections_, 0);
         for (int idx = 0; idx < num_intersections_; ++idx) {
             if (territory_region[idx] != kNoRegion) {
-                territory_size[territory_region[idx]] += owner[idx] == kBlack ? 1 : -1;
+                territory_balance[territory_region[idx]] += owner[idx] == kBlack ? 1 : -1;
             }
         }
-        for (const auto size : territory_size) {
-            black_score -= std::clamp(size, -2, 2);
+        for (const auto balance : territory_balance) {
+            black_score -= std::clamp(balance, -2, 2);
         }
         // KataGo's fillScoring spreads the tax of 2 over the territory.
         for (int idx = 0; idx < num_intersections_; ++idx) {
@@ -175,7 +174,7 @@ float Board::ComputeScoreArea(std::vector<float>& result,
             if (region == kNoRegion) {
                 continue;
             }
-            const auto n = std::abs(territory_size[region]);
+            const auto n = std::abs(territory_balance[region]);
             const auto value = n > 2 ? static_cast<float>(n - 2) / n : 0.f;
             result[idx] = owner[idx] == kBlack ? value : -value;
         }

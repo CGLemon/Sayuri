@@ -194,8 +194,8 @@ public:
     // independent-life analysis. 'owner' is the ComputeOwnerArea() of this board.
     void ComputeRegionArea(std::vector<int>& result, const std::vector<int>& owner) const;
 
-    // Compute the points of each point after the taxes, from black's view. Return their sum
-    // plus the capture reward of the dead stones, without the komi and the penalty. The
+    // Compute the points of each point after the taxes, from black's view. Return the
+    // score with the capture reward of the dead stones, without the komi and the penalty. The
     // cleanup areas are empty without a cleanup, and only territory scoring uses them.
     float ComputeScoreArea(std::vector<float>& result,
                            const RuleSet& rule_set,

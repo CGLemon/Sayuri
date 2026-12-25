@@ -212,7 +212,7 @@ private:
 
     std::vector<std::string> comments_;
 
-    // Empty before the cleanup, and once the position changes after it.
+    // Empty before the cleanup.
     std::vector<int> cleanup_owner_;
     std::vector<int> cleanup_region_;
 
