@@ -22,6 +22,9 @@ Board Board::CopyWithoutDeadStones(const std::vector<int>& owner) const {
 void Board::ComputeRegionArea(std::vector<int>& result, const std::vector<int>& owner) const {
     result.assign(num_intersections_, kNoRegion);
 
+    // A dead stone left on the board must not put an own string in atari.
+    const auto living_board = CopyWithoutDeadStones(owner);
+
     auto owner_features = std::vector<int>(num_vertices_, kInvalid);
     for (int idx = 0; idx < num_intersections_; ++idx) {
         owner_features[IndexToVertex(idx)] = owner[idx];
@@ -38,7 +41,7 @@ void Board::ComputeRegionArea(std::vector<int>& result, const std::vector<int>& 
             auto vtx = head;
             do {
                 members.emplace_back(vtx);
-                if (GetState(vtx) == color && GetLiberties(vtx) == 1) {
+                if (living_board.GetState(vtx) == color && living_board.GetLiberties(vtx) == 1) {
                     independent = false;
                 }
                 for (int k = 0; k < 4; ++k) {

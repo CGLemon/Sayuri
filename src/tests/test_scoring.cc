@@ -41,6 +41,11 @@ float MapAt(const Board& board, const std::string& rule_set, const std::string& 
     return Score(board, rule_set).map[IndexOf(board, point)];
 }
 
+// The dead B5 leaves A5 the only liberty A4.
+Board MakeDeadStoneAtariBoard() {
+    return MakeBoard({"XOX.X", "..XXX", "XXX.X", "..XXX", "....."});
+}
+
 // Black has connected the ko at B3.
 Board MakeConnectedKoBoard() {
     return MakeBoard({".XO..", ".XO..", "XXXO.", ".XO..", ".XO.."});
@@ -117,6 +122,26 @@ UNITEST(Scoring, OwnStringInAtariMakesItsRegionDependent) {
     EXPECT_NE(region_map.region[IndexOf(board, "E1")], -1);
     EXPECT_NEAR(Score(board, "chinese").black_score, -13.f, 1e-4f);
     EXPECT_NEAR(Score(board, "scoring=area,tax=seki").black_score, -14.f, 1e-4f);
+}
+
+UNITEST(Scoring, AtariByADeadStoneKeepsTheRegionIndependent) {
+    const auto board = MakeDeadStoneAtariBoard();
+
+    EXPECT_NE(Judge(board).region[IndexOf(board, "A5")], -1);
+    EXPECT_NEAR(Score(board, "chinese").black_score, 25.f, 1e-4f);
+    EXPECT_NEAR(Score(board, "scoring=area,tax=group").black_score, 23.f, 1e-4f);
+    EXPECT_NEAR(Score(board, "scoring=area,tax=seki").black_score, 25.f, 1e-4f);
+    EXPECT_NEAR(Score(board, "scoring=area,tax=boundary").black_score, 25.f, 1e-4f);
+}
+
+UNITEST(Scoring, AtariByADeadStoneAtTheCleanupEndKeepsTheRegionIndependent) {
+    // Black plays E2 in the cleanup.
+    const auto board = MakeBoard({"XOX.X", "..XXX", "XXX.X", "..XX.", "....."});
+    const auto cleanup_end = Judge(MakeDeadStoneAtariBoard());
+    const auto territory = RuleSet::FromRuleSet("scoring=territory,tax=group");
+
+    EXPECT_NEAR(Score(board, territory, cleanup_end).black_score, 23.f, 1e-4f);
+    EXPECT_NEAR(Score(board, RuleSet::FromName("japanese"), cleanup_end).black_score, 25.f, 1e-4f);
 }
 
 UNITEST(Scoring, GroupTaxCostsEachIndependentRegionTwoPoints) {
