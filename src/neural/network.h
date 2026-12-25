@@ -20,7 +20,7 @@ public:
     using Result = OutputResult;
     using Query = ForwardQuery;
     using Option = ForwardPipeOption;
-    using Cache = HashKeyCache<CachedOutputResult>;
+    using Cache = HashKeyCache<Result>;
     using PolicyVertexPair = std::pair<float, int>;
 
     void Initialize(const std::string& weights);

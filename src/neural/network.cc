@@ -212,6 +212,7 @@ bool Network::ProbeCache(const GameState& state, Network::Result& result) {
 
                 auto probabilities_buffer = std::vector<float>(num_intersections);
                 auto ownership_buffer = std::vector<float>(num_intersections);
+                auto scoring_buffer = std::vector<float>(num_intersections);
 
                 // copy result to buffer
                 std::copy(std::begin(result.probabilities),
@@ -220,12 +221,16 @@ bool Network::ProbeCache(const GameState& state, Network::Result& result) {
                 std::copy(std::begin(result.ownership),
                           std::begin(result.ownership) + num_intersections,
                           std::begin(ownership_buffer));
+                std::copy(std::begin(result.scoring),
+                          std::begin(result.scoring) + num_intersections,
+                          std::begin(scoring_buffer));
 
                 // apply invert symmetry
                 for (int idx = 0; idx < num_intersections; ++idx) {
                     const auto symm_index = Symmetry::Get().TransformIndex(boardsize, symm, idx);
                     result.probabilities[idx] = probabilities_buffer[symm_index];
                     result.ownership[idx] = ownership_buffer[symm_index];
+                    result.scoring[idx] = scoring_buffer[symm_index];
                 }
                 return true;
             }

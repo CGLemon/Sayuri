@@ -149,7 +149,7 @@ The selfplay-config.txt file controls the behavior of the self-play engine, whic
 
 --parallel-games 64             # Number of self-play games to run in parallel.
 
---cache-memory-mib 400          # Cache memory size in MiB.
+--cache-memory-mib 600          # Cache memory size in MiB.
 
 --early-symm-cache
 --first-pass-bonus

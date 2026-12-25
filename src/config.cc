@@ -77,7 +77,7 @@ void ArgsParser::InitOptionsMap() const {
                        .Group("generic")
                        .Helper("Set the default komi.");
 
-    kOptionsMap << RegisterOption({"--cache-memory-mib"}, "cache_memory_mib", 400)
+    kOptionsMap << RegisterOption({"--cache-memory-mib"}, "cache_memory_mib", 600)
                        .Group("generic")
                        .Helper("Set the NN cache size in MiB.");
     kOptionsMap << RegisterOption({"--playouts", "-p"}, "playouts", -1)
