@@ -202,6 +202,16 @@ UNITEST(Scoring, BoundaryTaxKeepsTheStoneThatConnectsTheKo) {
     EXPECT_NEAR(MapAt(board, rule_set, "D5"), -1.f, 1e-4f);
 }
 
+UNITEST(Scoring, BoundaryTaxPutsBackOnlyTheForcedStones) {
+    // C7 forces D7 back. E7 is not forced then, because D6 gives the string more liberties.
+    const auto board =
+        MakeBoard({".OXXXXX", "OOOX.X.", ".OXXXXX", "OOOOOXX", ".OOOXX.", "OOXOXXX", ".OXXXX."});
+    const auto rule_set = std::string{"scoring=area,tax=boundary"};
+
+    EXPECT_NEAR(MapAt(board, rule_set, "E7"), 1.f, 1e-4f);
+    EXPECT_NEAR(Score(board, rule_set).black_score, 6.f, 1e-4f);
+}
+
 UNITEST(Scoring, TerritoryJudgesRegionsOnTheCleanupEnd) {
     const auto board = MakeBoard(kDameBeforeCleanupRows);
     const auto cleanup_end = Judge(MakeBoard(kCleanupEndRows));

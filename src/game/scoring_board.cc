@@ -66,64 +66,43 @@ void Board::ComputeRegionArea(std::vector<int>& result, const std::vector<int>& 
 
 std::vector<bool> Board::FindBoundaryStones(const std::vector<int>& owner,
                                             const std::vector<int>& region) const {
-    auto kept = std::vector<bool>(num_intersections_, false);
+    const auto living_board = CopyWithoutDeadStones(owner);
 
+    auto kept_board = Board{};
+    kept_board.Reset(board_size_);
     for (int idx = 0; idx < num_intersections_; ++idx) {
         const auto vtx = IndexToVertex(idx);
-        if (region[idx] == kNoRegion || GetState(vtx) != owner[idx]) {
-            continue;
-        }
-        for (int k = 0; k < 4; ++k) {
-            const auto neighbor = vtx + directions_[k];
-            if (GetState(neighbor) != kInvalid && owner[VertexToIndex(neighbor)] != owner[idx]) {
-                kept[idx] = true;
-            }
+        const auto color = living_board.GetState(vtx);
+        if (color != kEmpty &&
+            (region[idx] == kNoRegion || living_board.IsNeighborColor(vtx, !color))) {
+            kept_board.PlayMoveAssumeLegal(vtx, color);
         }
     }
 
     auto put_back = true;
     while (put_back) {
         put_back = false;
-        auto visited = std::vector<bool>(num_intersections_, false);
-
-        for (int start = 0; start < num_intersections_; ++start) {
-            if (!kept[start] || visited[start]) {
+        for (int idx = 0; idx < num_intersections_; ++idx) {
+            const auto vtx = IndexToVertex(idx);
+            const auto color = kept_board.GetState(vtx);
+            if (region[idx] == kNoRegion || color == kEmpty || kept_board.GetLiberties(vtx) != 1) {
                 continue;
             }
-            const auto color = owner[start];
-            auto string = std::vector<int>{IndexToVertex(start)};
             auto liberties = std::vector<int>{};
-            visited[start] = true;
-
-            for (std::size_t i = 0; i < string.size(); ++i) {
-                for (int k = 0; k < 4; ++k) {
-                    const auto neighbor = string[i] + directions_[k];
-                    if (GetState(neighbor) == kInvalid) {
-                        continue;
-                    }
-                    const auto idx = VertexToIndex(neighbor);
-                    if (kept[idx]) {
-                        if (owner[idx] == color && !visited[idx]) {
-                            visited[idx] = true;
-                            string.emplace_back(neighbor);
-                        }
-                        continue;
-                    }
-                    // Inside the region every point but the kept stones is empty now.
-                    const auto empty = owner[idx] == color || GetState(neighbor) == kEmpty;
-                    if (empty && std::find(std::begin(liberties), std::end(liberties), neighbor) ==
-                                     std::end(liberties)) {
-                        liberties.emplace_back(neighbor);
-                    }
-                }
-            }
-            if (liberties.size() == 1 && GetState(liberties[0]) == color) {
-                kept[VertexToIndex(liberties[0])] = true;
+            kept_board.FindStringLiberties(vtx, liberties);
+            if (living_board.GetState(liberties[0]) == color) {
+                kept_board.PlayMoveAssumeLegal(liberties[0], color);
                 put_back = true;
             }
         }
     }
-    return kept;
+
+    auto boundary = std::vector<bool>(num_intersections_, false);
+    for (int idx = 0; idx < num_intersections_; ++idx) {
+        boundary[idx] =
+            region[idx] != kNoRegion && kept_board.GetState(IndexToVertex(idx)) != kEmpty;
+    }
+    return boundary;
 }
 
 float Board::ComputeScoreArea(std::vector<float>& result,
