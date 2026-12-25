@@ -211,7 +211,7 @@ std::optional<RuleSet> SgfNode::GetRuleSet() const {
         return std::nullopt;
     }
     try {
-        return RuleSet::FromText(*res);
+        return RuleSet::Get().FromText(*res);
     } catch (const std::invalid_argument&) {
         return std::nullopt;
     }

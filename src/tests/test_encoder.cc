@@ -16,7 +16,7 @@ using Moves = std::vector<std::pair<std::string, int>>;
 
 GameState MakeState(const int board_size, const std::string& rule_set, const Moves& moves) {
     GameState state;
-    state.Reset(board_size, 7.5f, RuleSet::FromText(rule_set));
+    state.Reset(board_size, 7.5f, RuleSet::Get().FromText(rule_set));
     for (const auto& [move, color] : moves) {
         state.PlayMove(state.TextToVertex(move), color);
     }

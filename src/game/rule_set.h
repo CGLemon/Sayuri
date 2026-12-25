@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -14,16 +16,19 @@ public:
     // The chinese rule, i.e. scoring=area.
     RuleSet() = default;
 
+    // The object to call the factories on.
+    static const RuleSet& Get();
+
     // Each factory throws std::invalid_argument whose message names the problem.
     // The names are chinese, japanese, stone-scoring and sunjang.
-    static RuleSet FromName(const std::string& name);
+    RuleSet FromName(const std::string& name) const;
     // The key=value form, e.g. scoring=territory,tax=seki+group.
-    static RuleSet FromRuleSet(const std::string& rule_set);
+    RuleSet FromRuleSet(const std::string& rule_set) const;
     // A name, or else a rule set.
-    static RuleSet FromText(const std::string& text);
+    RuleSet FromText(const std::string& text) const;
     // Expands every "any" into all legal combinations and skips the illegal ones.
     // Throws on a format error, or when no legal combination is left.
-    static std::vector<RuleSet> Expand(const std::string& pattern);
+    std::vector<RuleSet> Expand(const std::string& pattern) const;
 
     // Never throws for kArea.
     RuleSet WithScoring(const ScoringRuleType scoring) const;
@@ -42,16 +47,41 @@ public:
     bool operator==(const RuleSet& other) const;
 
 private:
+    using Taxes = std::array<bool, 3>; // seki, group and boundary
+
+    // Every value a rule set allows for each key: one value each, unless "any" expands it.
+    struct Pattern {
+        std::vector<ScoringRuleType> scorings;
+        std::vector<Taxes> taxes{Taxes{}};
+        std::vector<bool> buttons{false};
+        int capture_half_points{0};
+    };
+
     // Throws when the combination is illegal.
     RuleSet(const ScoringRuleType scoring,
-            const std::array<bool, 3>& taxes,
+            const Taxes& taxes,
             const bool button,
             const int capture_half_points);
 
     void Validate() const;
 
+    std::optional<std::string> FindNamedRuleSet(const std::string& name) const;
+
+    Pattern ParsePattern(const std::string& text, const bool allow_any) const;
+    std::vector<ScoringRuleType>
+    ParseScoring(const std::string& text, const std::string& value, const bool allow_any) const;
+    std::vector<Taxes>
+    ParseTaxes(const std::string& text, const std::string& value, const bool allow_any) const;
+    std::vector<bool>
+    ParseButton(const std::string& text, const std::string& value, const bool allow_any) const;
+    int ParseCaptureHalfPoints(const std::string& text, const std::string& value) const;
+
+    std::vector<std::string> Split(const std::string& text, const char delimiter) const;
+    std::invalid_argument FormatError(const std::string& text, const std::string& problem) const;
+    bool IsFinite(const double value) const;
+
     ScoringRuleType scoring_{kArea};
-    std::array<bool, 3> taxes_{}; // seki, group and boundary
+    Taxes taxes_{};
     bool button_{false};
     int capture_half_points_{0};
 };

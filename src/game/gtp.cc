@@ -1462,9 +1462,9 @@ bool GtpLoop::ParseOption(Splitter& spt, std::string& rep) {
         } else if (name == "resign threshold") {
             param->resign_threshold = std::min(1.f, std::max(0.f, std::stof(value)));
         } else if (name == "rule") {
-            agent_->GetState().SetRuleSet(RuleSet::FromName(value));
+            agent_->GetState().SetRuleSet(RuleSet::Get().FromName(value));
         } else if (name == "rule set") {
-            agent_->GetState().SetRuleSet(RuleSet::FromRuleSet(value));
+            agent_->GetState().SetRuleSet(RuleSet::Get().FromRuleSet(value));
         } else if (name == "threads") {
             agent_->SetThreads(std::stoi(value));
         } else if (name == "batch size") {

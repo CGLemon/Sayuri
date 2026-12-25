@@ -20,7 +20,7 @@ GameState MakeStateWithKomi(const float komi) {
 
 GameState MakeState(const std::vector<std::string>& rows, const std::string& rule_set) {
     GameState state;
-    state.Reset(static_cast<int>(rows.size()), 0.f, RuleSet::FromText(rule_set));
+    state.Reset(static_cast<int>(rows.size()), 0.f, RuleSet::Get().FromText(rule_set));
     ForEachStone(rows, [&](const int x, const int y, const int color) {
         state.PlayMove(state.GetVertex(x, y), color);
     });
@@ -29,7 +29,7 @@ GameState MakeState(const std::vector<std::string>& rows, const std::string& rul
 
 GameState MakeEmptyState(const std::string& rule_set) {
     GameState state;
-    state.Reset(9, 0.f, RuleSet::FromText(rule_set));
+    state.Reset(9, 0.f, RuleSet::Get().FromText(rule_set));
     return state;
 }
 
@@ -128,9 +128,9 @@ UNITEST(GameState, WaveIsZeroUnderBoundaryTax) {
     auto state = MakeStateWithKomi(7.5f);
 
     EXPECT_NE(state.GetWave(), 0.f);
-    state.SetRuleSet(RuleSet::FromName("stone-scoring"));
+    state.SetRuleSet(RuleSet::Get().FromName("stone-scoring"));
     EXPECT_NE(state.GetWave(), 0.f);
-    state.SetRuleSet(RuleSet::FromName("sunjang"));
+    state.SetRuleSet(RuleSet::Get().FromName("sunjang"));
     EXPECT_EQ(state.GetWave(), 0.f);
 }
 
@@ -198,7 +198,7 @@ UNITEST(GameState, UndoKeepsTheButtonOfANewRuleSet) {
     auto state = MakeEmptyState("chinese");
 
     state.PlayMove(state.TextToVertex("E5"), kBlack);
-    state.SetRuleSet(RuleSet::FromRuleSet("scoring=area,button=true"));
+    state.SetRuleSet(RuleSet::Get().FromRuleSet("scoring=area,button=true"));
     EXPECT_TRUE(state.GetPastBoard(0)->GetButton() == ButtonState::kAvailable);
     state.UndoMove();
     EXPECT_TRUE(state.IsButtonAvailable());
@@ -269,10 +269,11 @@ UNITEST(GameState, PenaltyOffsetCancelsButtonAndCapture) {
 UNITEST(GameState, WaveIsZeroUnlessCaptureIsAnEvenInteger) {
     auto state = MakeStateWithKomi(7.5f);
 
-    state.SetRuleSet(RuleSet::FromRuleSet("scoring=area,capture=2"));
+    state.SetRuleSet(RuleSet::Get().FromRuleSet("scoring=area,capture=2"));
     EXPECT_NE(state.GetWave(), 0.f);
     for (const auto* capture : {"0.5", "1", "1.5"}) {
-        state.SetRuleSet(RuleSet::FromRuleSet(std::string{"scoring=area,capture="} + capture));
+        state.SetRuleSet(
+            RuleSet::Get().FromRuleSet(std::string{"scoring=area,capture="} + capture));
         EXPECT_EQ(state.GetWave(), 0.f);
     }
 }

@@ -20,7 +20,7 @@ AgentContext::AgentContext(Network* n) {
                                                   : GetOption<std::string>("rule_set");
     state->Reset(GetOption<int>("default_boardsize"),
                  GetOption<float>("default_komi"),
-                 RuleSet::FromText(rule));
+                 RuleSet::Get().FromText(rule));
     network = n;
     search = std::make_unique<Search>(*state, *network);
 }

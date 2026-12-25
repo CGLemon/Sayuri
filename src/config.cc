@@ -215,13 +215,13 @@ void ArgsParser::InitOptionsMap() const {
     kOptionsMap << RegisterOption({"--rule"}, "rule", "chinese")
                        .Group("generic")
                        .Setter([](Option& option, std::string_view raw) {
-                           option.Set(RuleSet::FromName(std::string{raw}).ToString());
+                           option.Set(RuleSet::Get().FromName(std::string{raw}).ToString());
                        })
                        .Helper("Select the rule: chinese, japanese, stone-scoring or sunjang.");
     kOptionsMap << RegisterOption({"--rule-set"}, "rule_set", std::string{})
                        .Group("generic")
                        .Setter([](Option& option, std::string_view raw) {
-                           option.Set(RuleSet::FromRuleSet(std::string{raw}).ToString());
+                           option.Set(RuleSet::Get().FromRuleSet(std::string{raw}).ToString());
                        })
                        .Helper("Select the rule set, e.g. scoring=territory,tax=seki+group. "
                                "Cannot be used with --rule.");

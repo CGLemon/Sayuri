@@ -34,7 +34,7 @@ ScoredArea Score(const Board& board, const RuleSet& rule_set, const JudgedArea& 
 }
 
 ScoredArea Score(const Board& board, const std::string& rule_set) {
-    return Score(board, RuleSet::FromText(rule_set), JudgedArea{});
+    return Score(board, RuleSet::Get().FromText(rule_set), JudgedArea{});
 }
 
 float MapAt(const Board& board, const std::string& rule_set, const std::string& point) {
@@ -138,10 +138,11 @@ UNITEST(Scoring, AtariByADeadStoneAtTheCleanupEndKeepsTheRegionIndependent) {
     // Black plays E2 in the cleanup.
     const auto board = MakeBoard({"XOX.X", "..XXX", "XXX.X", "..XX.", "....."});
     const auto cleanup_end = Judge(MakeDeadStoneAtariBoard());
-    const auto territory = RuleSet::FromRuleSet("scoring=territory,tax=group");
+    const auto territory = RuleSet::Get().FromRuleSet("scoring=territory,tax=group");
 
     EXPECT_NEAR(Score(board, territory, cleanup_end).black_score, 23.f, 1e-4f);
-    EXPECT_NEAR(Score(board, RuleSet::FromName("japanese"), cleanup_end).black_score, 25.f, 1e-4f);
+    EXPECT_NEAR(
+        Score(board, RuleSet::Get().FromName("japanese"), cleanup_end).black_score, 25.f, 1e-4f);
 }
 
 UNITEST(Scoring, GroupTaxCostsEachIndependentRegionTwoPoints) {
@@ -215,7 +216,7 @@ UNITEST(Scoring, BoundaryTaxPutsBackOnlyTheForcedStones) {
 UNITEST(Scoring, TerritoryJudgesRegionsOnTheCleanupEnd) {
     const auto board = MakeBoard(kDameBeforeCleanupRows);
     const auto cleanup_end = Judge(MakeBoard(kCleanupEndRows));
-    const auto japanese = RuleSet::FromName("japanese");
+    const auto japanese = RuleSet::Get().FromName("japanese");
 
     const auto result = Score(board, japanese, cleanup_end);
 
@@ -232,7 +233,7 @@ UNITEST(Scoring, TerritoryRemovesTheStonesTheCleanupEndGivesAway) {
     const auto board = MakeBoard({"OXO..", ".XO..", ".XO..", ".XO..", ".XO.."});
     const auto end = MakeBoard({".XO..", "XXO..", ".XO..", ".XO..", ".XO.."});
     const auto cleanup_end = Judge(end);
-    const auto territory = RuleSet::FromRuleSet("scoring=territory");
+    const auto territory = RuleSet::Get().FromRuleSet("scoring=territory");
 
     const auto result = Score(board, territory, cleanup_end);
 

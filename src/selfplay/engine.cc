@@ -105,7 +105,7 @@ void Engine::ParseQueries() {
                 throw std::invalid_argument("the query '" + raw_query +
                                             "' needs the form rsp:<rule set>:<weight>");
             }
-            const auto rule_sets = RuleSet::Expand(spt.GetWord(1)->Get<>());
+            const auto rule_sets = RuleSet::Get().Expand(spt.GetWord(1)->Get<>());
             for (const auto& rule_set : rule_sets) {
                 const auto prob = weight / static_cast<float>(rule_sets.size());
                 auto it = std::find_if(std::begin(rule_queries_),

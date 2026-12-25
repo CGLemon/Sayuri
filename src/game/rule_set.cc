@@ -14,8 +14,6 @@
 
 #include "game/zobrist.h"
 
-namespace {
-
 struct NamedRuleSet {
     std::string name;
     std::string rule_set;
@@ -36,25 +34,15 @@ constexpr std::size_t kSekiTax = 0;
 constexpr std::size_t kGroupTax = 1;
 constexpr std::size_t kBoundaryTax = 2;
 
-using Taxes = std::array<bool, 3>;
-
-// Every value a rule set allows for each key: one value each, unless "any" expands it.
-struct Pattern {
-    std::vector<ScoringRuleType> scorings;
-    std::vector<Taxes> taxes{Taxes{}};
-    std::vector<bool> buttons{false};
-    int capture_half_points{0};
-};
-
 // The build's -ffast-math folds std::isfinite() and NaN comparisons away, so test the
 // exponent bits.
-bool IsFinite(const double value) {
+bool RuleSet::IsFinite(const double value) const {
     auto bits = std::uint64_t{0};
     std::memcpy(&bits, &value, sizeof(bits));
     return (bits & 0x7ff0000000000000u) != 0x7ff0000000000000u;
 }
 
-std::optional<std::string> FindNamedRuleSet(const std::string& name) {
+std::optional<std::string> RuleSet::FindNamedRuleSet(const std::string& name) const {
     for (const auto& named : kNamedRuleSets) {
         if (name == named.name) {
             return named.rule_set;
@@ -63,7 +51,7 @@ std::optional<std::string> FindNamedRuleSet(const std::string& name) {
     return std::nullopt;
 }
 
-std::vector<std::string> Split(const std::string& text, const char delimiter) {
+std::vector<std::string> RuleSet::Split(const std::string& text, const char delimiter) const {
     auto out = std::vector<std::string>{};
     auto begin = std::size_t{0};
     while (true) {
@@ -76,12 +64,14 @@ std::vector<std::string> Split(const std::string& text, const char delimiter) {
     }
 }
 
-std::invalid_argument FormatError(const std::string& text, const std::string& problem) {
+std::invalid_argument RuleSet::FormatError(const std::string& text,
+                                           const std::string& problem) const {
     return std::invalid_argument(problem + " in the rule set '" + text + "'");
 }
 
-std::vector<ScoringRuleType>
-ParseScoring(const std::string& text, const std::string& value, const bool allow_any) {
+std::vector<ScoringRuleType> RuleSet::ParseScoring(const std::string& text,
+                                                   const std::string& value,
+                                                   const bool allow_any) const {
     for (std::size_t i = 0; i < std::size(kScoringNames); ++i) {
         if (value == kScoringNames[i]) {
             return {static_cast<ScoringRuleType>(i)};
@@ -93,8 +83,8 @@ ParseScoring(const std::string& text, const std::string& value, const bool allow
     throw FormatError(text, "unknown scoring '" + value + "'");
 }
 
-std::vector<Taxes>
-ParseTaxes(const std::string& text, const std::string& value, const bool allow_any) {
+std::vector<RuleSet::Taxes>
+RuleSet::ParseTaxes(const std::string& text, const std::string& value, const bool allow_any) const {
     if (allow_any && value == "any") {
         auto out = std::vector<Taxes>{};
         for (unsigned bits = 0; bits < (1u << std::size(kTaxNames)); ++bits) {
@@ -121,8 +111,9 @@ ParseTaxes(const std::string& text, const std::string& value, const bool allow_a
     return {taxes};
 }
 
-std::vector<bool>
-ParseButton(const std::string& text, const std::string& value, const bool allow_any) {
+std::vector<bool> RuleSet::ParseButton(const std::string& text,
+                                       const std::string& value,
+                                       const bool allow_any) const {
     if (value == "true") {
         return {true};
     }
@@ -135,7 +126,7 @@ ParseButton(const std::string& text, const std::string& value, const bool allow_
     throw FormatError(text, "unknown button '" + value + "'");
 }
 
-int ParseCaptureHalfPoints(const std::string& text, const std::string& value) {
+int RuleSet::ParseCaptureHalfPoints(const std::string& text, const std::string& value) const {
     auto pos = std::size_t{0};
     auto capture = 0.0;
     try {
@@ -152,7 +143,7 @@ int ParseCaptureHalfPoints(const std::string& text, const std::string& value) {
     return static_cast<int>(capture * 2.0);
 }
 
-Pattern ParsePattern(const std::string& text, const bool allow_any) {
+RuleSet::Pattern RuleSet::ParsePattern(const std::string& text, const bool allow_any) const {
     if (text.empty()) {
         throw std::invalid_argument("the rule set is empty");
     }
@@ -191,24 +182,27 @@ Pattern ParsePattern(const std::string& text, const bool allow_any) {
     return pattern;
 }
 
-} // namespace
-
 RuleSet::RuleSet(const ScoringRuleType scoring,
-                 const std::array<bool, 3>& taxes,
+                 const Taxes& taxes,
                  const bool button,
                  const int capture_half_points)
     : scoring_(scoring), taxes_(taxes), button_(button), capture_half_points_(capture_half_points) {
     Validate();
 }
 
-RuleSet RuleSet::FromName(const std::string& name) {
+const RuleSet& RuleSet::Get() {
+    static const RuleSet rule_set;
+    return rule_set;
+}
+
+RuleSet RuleSet::FromName(const std::string& name) const {
     if (const auto rule_set = FindNamedRuleSet(name)) {
         return FromRuleSet(*rule_set);
     }
     throw std::invalid_argument("unknown rule name '" + name + "'");
 }
 
-RuleSet RuleSet::FromRuleSet(const std::string& rule_set) {
+RuleSet RuleSet::FromRuleSet(const std::string& rule_set) const {
     const auto pattern = ParsePattern(rule_set, false);
     return RuleSet(pattern.scorings.front(),
                    pattern.taxes.front(),
@@ -216,14 +210,14 @@ RuleSet RuleSet::FromRuleSet(const std::string& rule_set) {
                    pattern.capture_half_points);
 }
 
-RuleSet RuleSet::FromText(const std::string& text) {
+RuleSet RuleSet::FromText(const std::string& text) const {
     if (const auto rule_set = FindNamedRuleSet(text)) {
         return FromRuleSet(*rule_set);
     }
     return FromRuleSet(text);
 }
 
-std::vector<RuleSet> RuleSet::Expand(const std::string& pattern) {
+std::vector<RuleSet> RuleSet::Expand(const std::string& pattern) const {
     const auto parsed = ParsePattern(pattern, true);
     auto out = std::vector<RuleSet>{};
 
