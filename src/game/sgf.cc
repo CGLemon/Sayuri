@@ -499,8 +499,8 @@ GameState Sgf::FromFile(std::string filename, unsigned int movenum, const RuleSe
     auto node = SgfParser::Get().ParseFromFile(filename);
     const auto sgf_rule_set = node->GetRuleSet();
     if (!sgf_rule_set) {
-        LOGGING << "The SGF has no RU that Sayuri reads, so the rule stays " << rule_set.ToString()
-                << ".\n";
+        LOGGING << "The SGF has no RU that Sayuri reads, so the rule stays "
+                << rule_set.ToString(false) << ".\n";
     }
     return node->GetMainLineState(movenum, sgf_rule_set.value_or(rule_set));
 }
@@ -529,7 +529,7 @@ MakePropertyVetexListString(std::string property, std::vector<int> vertex_list, 
     return out.str();
 }
 
-std::string Sgf::ToString(GameState& state) {
+std::string Sgf::ToString(GameState& state, const bool use_rule_name) {
     auto out = std::ostringstream{};
     auto& history = state.GetHistory();
     auto bot_name = GetProgramName() + " " + GetProgramVersion();
@@ -539,7 +539,7 @@ std::string Sgf::ToString(GameState& state) {
     out << MakePropertyString("FF", 4);
     out << MakePropertyString("SZ", state.GetBoardSize());
     out << MakePropertyString("KM", state.GetKomi());
-    out << MakePropertyString("RU", state.GetRuleSet().ToString());
+    out << MakePropertyString("RU", state.GetRuleSet().ToString(use_rule_name));
     out << MakePropertyString("PB", bot_name);
     out << MakePropertyString("PW", bot_name);
     out << MakePropertyString("DT", CurrentDateTime());
@@ -607,10 +607,10 @@ std::string Sgf::ToString(GameState& state) {
     return out.str();
 }
 
-void Sgf::ToFile(std::string filename, GameState& state) {
+void Sgf::ToFile(std::string filename, GameState& state, const bool use_rule_name) {
     std::ofstream out(filename.c_str(), std::ofstream::app | std::ofstream::out);
     if (out.is_open()) {
-        out << ToString(state) << std::endl;
+        out << ToString(state, use_rule_name) << std::endl;
         out.close();
     }
 }

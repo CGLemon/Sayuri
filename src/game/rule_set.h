@@ -41,8 +41,9 @@ public:
     // The points of each captured stone.
     float GetCapture() const;
 
-    // The name if one matches, else the rule set without the keys at their default.
-    std::string ToString() const;
+    // The name if one matches and 'use_rule_name', else the rule set without the keys at
+    // their default.
+    std::string ToString(const bool use_rule_name) const;
     std::uint64_t GetHash() const;
     bool operator==(const RuleSet& other) const;
 

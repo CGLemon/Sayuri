@@ -271,10 +271,12 @@ float RuleSet::GetCapture() const {
     return capture_half_points_ * 0.5f;
 }
 
-std::string RuleSet::ToString() const {
-    for (const auto& named : kNamedRuleSets) {
-        if (*this == FromRuleSet(named.rule_set)) {
-            return named.name;
+std::string RuleSet::ToString(const bool use_rule_name) const {
+    if (use_rule_name) {
+        for (const auto& named : kNamedRuleSets) {
+            if (*this == FromRuleSet(named.rule_set)) {
+                return named.name;
+            }
         }
     }
     auto out = "scoring=" + kScoringNames[scoring_];

@@ -270,10 +270,11 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
         if (const auto input = spt.GetWord(1)) {
             filename = input->Get<>();
         }
+        const bool use_rule_name = true;
         if (filename.empty()) {
-            out << GtpSuccess(Sgf::Get().ToString(agent_->GetState()));
+            out << GtpSuccess(Sgf::Get().ToString(agent_->GetState(), use_rule_name));
         } else {
-            Sgf::Get().ToFile(filename, agent_->GetState());
+            Sgf::Get().ToFile(filename, agent_->GetState(), use_rule_name);
             out << GtpSuccess("");
         }
     } else if (const auto res = spt.Find("get_komi", 0)) {

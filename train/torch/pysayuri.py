@@ -862,7 +862,8 @@ class Board(object):
             out += (line_str + "\n")
         out += get_xlabel(self.board_size)
         out += "Komi: {:.2f}\n".format(self.komi)
-        out += "Rule: {}".format(self._get_scoring_rule_str())
+        scoring = "territory" if self.scoring_rule == SCORING_TERRITORY else "area"
+        out += "Rule: scoring={}".format(scoring)
         return out + "\n"
 
 class NetworkWrap(Network):

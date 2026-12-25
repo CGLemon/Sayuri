@@ -297,7 +297,7 @@ std::string GameState::GetStateString() const {
     out << "Komi: " << GetKomi() << ", ";
     out << "Board Size: " << GetBoardSize() << ", ";
     out << "Handicap: " << GetHandicap() << ", ";
-    out << "Rule: " << rule_set_.ToString();
+    out << "Rule: " << rule_set_.ToString(false);
 
     out << "}" << std::endl;
     return out.str();

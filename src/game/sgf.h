@@ -72,11 +72,12 @@ public:
     // Get the main line state from the SGF string.
     GameState FromString(std::string sgfstring, unsigned int movenum);
 
-    // Import the game state to string.
-    std::string ToString(GameState& state);
+    // Import the game state to string. RU is the rule set, or with 'use_rule_name' the
+    // name if one matches.
+    std::string ToString(GameState& state, const bool use_rule_name = false);
 
     // Import the game state as SGF file.
-    void ToFile(std::string filename, GameState& state);
+    void ToFile(std::string filename, GameState& state, const bool use_rule_name = false);
 
     // Remove unused SGF elements for this program and save it.
     void CleanSgf(std::string in, std::string out);

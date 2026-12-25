@@ -12,7 +12,7 @@ namespace {
 std::set<std::string> ToStrings(const std::vector<RuleSet>& rule_sets) {
     auto out = std::set<std::string>{};
     for (const auto& rule_set : rule_sets) {
-        out.insert(rule_set.ToString());
+        out.insert(rule_set.ToString(false));
     }
     return out;
 }
@@ -42,20 +42,34 @@ UNITEST(RuleSet, GettersReadTheFields) {
 }
 
 UNITEST(RuleSet, ToStringWritesTheMatchingName) {
-    EXPECT_EQ(RuleSet{}.ToString(), "chinese");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,tax=seki").ToString(), "japanese");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=group+seki,scoring=area").ToString(),
+    EXPECT_EQ(RuleSet{}.ToString(true), "chinese");
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,tax=seki").ToString(true), "japanese");
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=group+seki,scoring=area").ToString(true),
               "stone-scoring");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+seki,scoring=area").ToString(), "sunjang");
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+seki,scoring=area").ToString(true),
+              "sunjang");
+}
+
+UNITEST(RuleSet, ToStringWritesTheRuleSetOfAName) {
+    EXPECT_EQ(RuleSet{}.ToString(false), "scoring=area");
+    EXPECT_EQ(RuleSet::Get().FromName("japanese").ToString(false), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleSet::Get().FromName("stone-scoring").ToString(false),
+              "scoring=area,tax=seki+group");
+    EXPECT_EQ(RuleSet::Get().FromName("sunjang").ToString(false), "scoring=area,tax=seki+boundary");
+}
+
+UNITEST(RuleSet, ToStringWritesTheRuleSetWithoutAMatchingName) {
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=area,tax=group").ToString(true),
+              "scoring=area,tax=group");
 }
 
 UNITEST(RuleSet, ToStringWritesTheRuleSetInFixedOrder) {
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory").ToString(), "scoring=territory");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+group,scoring=area").ToString(),
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory").ToString(false), "scoring=territory");
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+group,scoring=area").ToString(false),
               "scoring=area,tax=group+boundary");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,tax=group+seki").ToString(),
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,tax=group+seki").ToString(false),
               "scoring=territory,tax=seki+group");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+group+seki,scoring=area").ToString(),
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("tax=boundary+group+seki,scoring=area").ToString(false),
               "scoring=area,tax=seki+group+boundary");
 }
 
@@ -71,14 +85,14 @@ UNITEST(RuleSet, ButtonAndCaptureAreReadAndDefaultOff) {
 
 UNITEST(RuleSet, ToStringWritesButtonAndCaptureLast) {
     EXPECT_EQ(
-        RuleSet::Get().FromRuleSet("capture=0.5,button=true,tax=seki,scoring=area").ToString(),
+        RuleSet::Get().FromRuleSet("capture=0.5,button=true,tax=seki,scoring=area").ToString(false),
         "scoring=area,tax=seki,button=true,capture=0.5");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=area,capture=2.0").ToString(),
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=area,capture=2.0").ToString(false),
               "scoring=area,capture=2");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,capture=1").ToString(),
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=territory,capture=1").ToString(false),
               "scoring=territory,capture=1");
-    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=area,button=false,capture=0").ToString(),
-              "chinese");
+    EXPECT_EQ(RuleSet::Get().FromRuleSet("scoring=area,button=false,capture=0").ToString(false),
+              "scoring=area");
 }
 
 UNITEST(RuleSet, CaptureIsAHalfPointMultipleUpToTwo) {
@@ -122,7 +136,8 @@ UNITEST(RuleSet, EveryLegalRuleSetReadsBackFromItsString) {
     // tax, plus the 8 of area with the button.
     EXPECT_EQ(rule_sets.size(), std::size_t{40});
     for (const auto& rule_set : rule_sets) {
-        EXPECT_TRUE(RuleSet::Get().FromText(rule_set.ToString()) == rule_set);
+        EXPECT_TRUE(RuleSet::Get().FromText(rule_set.ToString(false)) == rule_set);
+        EXPECT_TRUE(RuleSet::Get().FromText(rule_set.ToString(true)) == rule_set);
     }
 }
 
@@ -184,7 +199,7 @@ UNITEST(RuleSet, FromTextReadsNamesAndRuleSets) {
 
 UNITEST(RuleSet, ExpandScoringAny) {
     EXPECT_TRUE(ToStrings(RuleSet::Get().Expand("scoring=any,tax=seki")) ==
-                (std::set<std::string>{"scoring=area,tax=seki", "japanese"}));
+                (std::set<std::string>{"scoring=area,tax=seki", "scoring=territory,tax=seki"}));
 }
 
 UNITEST(RuleSet, ExpandTaxAnyGivesEveryCombination) {
@@ -192,7 +207,7 @@ UNITEST(RuleSet, ExpandTaxAnyGivesEveryCombination) {
 
     EXPECT_EQ(rule_sets.size(), std::size_t{8});
     EXPECT_EQ(ToStrings(rule_sets).size(), std::size_t{8});
-    EXPECT_EQ(ToStrings(rule_sets).count("chinese"), std::size_t{1});
+    EXPECT_EQ(ToStrings(rule_sets).count("scoring=area"), std::size_t{1});
 }
 
 UNITEST(RuleSet, ExpandButtonAnyKeepsTheCapture) {
@@ -207,7 +222,7 @@ UNITEST(RuleSet, ExpandSkipsIllegalCombinations) {
     EXPECT_EQ(RuleSet::Get().Expand("scoring=territory,tax=any").size(), std::size_t{4});
     EXPECT_TRUE(
         ToStrings(RuleSet::Get().Expand("scoring=any,button=any")) ==
-        (std::set<std::string>{"chinese", "scoring=area,button=true", "scoring=territory"}));
+        (std::set<std::string>{"scoring=area", "scoring=area,button=true", "scoring=territory"}));
 }
 
 UNITEST(RuleSet, ExpandWithoutAnyGivesOneRuleSet) {
@@ -232,7 +247,7 @@ UNITEST(RuleSet, ExpandThrowsOnFormatErrors) {
 }
 
 UNITEST(RuleSet, WithScoringAreaKeepsTheTaxes) {
-    EXPECT_EQ(RuleSet::Get().FromName("japanese").WithScoring(kArea).ToString(),
+    EXPECT_EQ(RuleSet::Get().FromName("japanese").WithScoring(kArea).ToString(false),
               "scoring=area,tax=seki");
     EXPECT_TRUE(RuleSet::Get().FromRuleSet("scoring=territory,tax=group").WithScoring(kArea) ==
                 RuleSet::Get().FromRuleSet("scoring=area,tax=group"));

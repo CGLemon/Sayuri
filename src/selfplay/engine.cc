@@ -150,10 +150,11 @@ void Engine::ParseQueries() {
                         std::end(rule_queries_),
                         [&](const RuleQuery& other) { return other.rule_set == cleanup; });
         if (!has_cleanup) {
-            throw std::invalid_argument("the rule set " + q.rule_set.ToString() + " needs " +
-                                        cleanup.ToString() + " in rsp for its cleanup");
+            throw std::invalid_argument("the rule set " + q.rule_set.ToString(false) + " needs " +
+                                        cleanup.ToString(false) + " in rsp for its cleanup");
         }
-        LOGGING << "Rule set " << q.rule_set.ToString() << " has the weight " << q.prob << ".\n";
+        LOGGING << "Rule set " << q.rule_set.ToString(false) << " has the weight " << q.prob
+                << ".\n";
         rq_acc_prob += q.prob;
     }
     for (auto& q : rule_queries_) {
@@ -166,7 +167,7 @@ void Engine::ParseQueries() {
 
 void Engine::GatherSgfString(std::string& sgf, int g) {
     auto& state = agents_->GetContext(g).GetState();
-    state.RewriteComment(state.GetRuleSet().ToString(), 0);
+    state.RewriteComment(state.GetRuleSet().ToString(false), 0);
     sgf = Sgf::Get().ToString(state);
 }
 
