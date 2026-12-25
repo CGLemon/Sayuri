@@ -16,7 +16,7 @@ git clang-format --force --binary <clang-format 18> -- <changed .cu files>
 
 **Match the surrounding code.** Where these rules leave a choice open, write code that reads like the file you are in.
 
-**Naming.** Names follow the [Naming section](https://google.github.io/styleguide/cppguide.html#Naming) of the Google C++ Style Guide. Only that section of the guide applies here. Three deviations: every function, accessors included, is PascalCase (`GetBoardSize()`, not `board_size()`); a file-scope static takes the `k` prefix even when it is not `const` (`kGtpCommandsList`); and macros take no project prefix (`MAX_BOARD_SIZE`). Keep each name's existing spelling, even a one-word form Google would split, such as the `boardsize` parameter beside the `board_size_` member.
+**Naming.** Names follow the [Naming section](https://google.github.io/styleguide/cppguide.html#Naming) of the Google C++ Style Guide. Only that section of the guide applies here. Three deviations: every function, accessors included, is PascalCase (`GetBoardSize()`, not `board_size()`); a file-scope static takes the `k` prefix even when it is not `const` (`kGtpCommandsList`); and macros take no project prefix (`MAX_BOARD_SIZE`). Keep each name's existing spelling, even a one-word form Google would split, such as the `boardsize` parameter beside the `board_size_` member. Do not give a type a generic name that the system or another module may also use, such as `Pattern`: pick a specific name, or nest the type in the class that owns it (`RuleSet::Pattern`).
 
 **Comments.** Write a comment only when an AI agent reading the code alone could not understand it; otherwise write none:
 
@@ -45,9 +45,11 @@ git clang-format --force --binary <clang-format 18> -- <changed .cu files>
 
 ### Cases
 
+Older code does not follow every case yet. Follow them in the lines you write or change, and leave the rest as it is.
+
 **Case 1 — Header guards use `#pragma once`, never `#ifndef` include guards.** Every header opens with it.
 
-**Case 2 — Use a `class` for a behavior-bearing type and a `struct` for a plain data container.**
+**Case 2 — Use a `class` for a behavior-bearing type and a `struct` for a plain data container, and define both in the header.** Only a `struct` that is nothing but the row of a constant table in one `.cc`, such as `NamedRuleSet` in `src/game/rule_set.cc`, stays in that `.cc`. A type that functions take or return goes in the header. Types used only by tests may stay in their `src/tests/*.cc`.
 
 **Case 3 — Prefer `enum class` with an explicit `: int` underlying type.** A plain `enum` still appears for small, locally scoped sets; match what the surrounding file does.
 
@@ -69,4 +71,25 @@ auto loop = std::make_unique<GtpLoop>();
 ```cpp
 bool Valid() const;
 void Reset(const int boardsize);
+```
+
+**Case 9 — Use `std::string` for strings and `std::array` for fixed-size arrays, not `const char*` and C arrays.** Keep `const char*` only where an outside interface asks for it: a C API, an override, a printf format, or `__FILE__`. Keep C arrays only in `.cu` device code. A `std::string` cannot be `constexpr` in C++17, so a table of strings is `const` and must not be read before `main()`:
+
+```cpp
+// Bad
+constexpr const char* kTaxNames[] = {"seki", "group", "boundary"};
+
+// Good
+const std::array<std::string, 3> kTaxNames = {"seki", "group", "boundary"};
+```
+
+**Case 10 — Write a function as a non-static member of the class it serves, not as a free function or a `static` member.** When callers have no object, give the class one static function, `Get()`, that returns a function-local static object, and call the member on it. Test helpers in `src/tests/` and `.cu` device code are exempt.
+
+```cpp
+// Bad: a helper in the anonymous namespace of rule_set.cc, and a static factory.
+std::vector<std::string> Split(const std::string& text, const char delimiter);
+static RuleSet FromName(const std::string& name);
+
+// Good: both are non-static members of RuleSet.
+const auto japanese = RuleSet::Get().FromName("japanese");
 ```
