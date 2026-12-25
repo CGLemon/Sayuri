@@ -191,13 +191,11 @@ float Board::ComputeScoreArea(std::vector<float>& result,
     }
 
     auto black_score = 0.f;
-    for (const auto value : result) {
-        black_score += value;
-    }
-
-    // The stones that the cleanup end or the owner area gives away count as captured.
     auto captured_balance = 0;
     for (int idx = 0; idx < num_intersections_; ++idx) {
+        black_score += result[idx];
+
+        // The stones that the cleanup end or the owner area gives away count as captured.
         const auto vtx = IndexToVertex(idx);
         const auto state = GetState(vtx);
         if (state != kEmpty && (scoring_board.GetState(vtx) != state || owner[idx] != state)) {

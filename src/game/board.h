@@ -190,8 +190,8 @@ public:
     // cleanup.
     void ComputeOwnerArea(std::vector<int>& result, const std::vector<int>& cleanup_owner) const;
 
-    // Compute the id of the independent region of each point, or -1. 'owner' is the
-    // ComputeOwnerArea() of this board.
+    // Compute the id of the independent region of each point, or -1, after KataGo's
+    // independent-life analysis. 'owner' is the ComputeOwnerArea() of this board.
     void ComputeRegionArea(std::vector<int>& result, const std::vector<int>& owner) const;
 
     // Compute the points of each point after the taxes, from black's view. Return their sum
