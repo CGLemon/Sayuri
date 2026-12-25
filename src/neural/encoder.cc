@@ -202,7 +202,7 @@ void Encoder::FillSuperkoMoves(const GameState& state, std::vector<float>::itera
 
 void Encoder::FillArea(const Board* board,
                        const int to_move,
-                       const int scoring,
+                       const RuleSet& rule_set,
                        std::vector<float>::iterator area_it,
                        const int encoder_version) const {
     const auto num_intersections = board->GetNumIntersections();
@@ -216,8 +216,8 @@ void Encoder::FillArea(const Board* board,
                 area_it[index] = static_cast<float>(true);
             }
         }
-    } else if (encoder_version == 2 || encoder_version == 3) {
-        if (scoring == kTerritory) {
+    } else if (encoder_version == 2) {
+        if (rule_set.GetScoring() == kTerritory) {
             return;
         }
 
@@ -242,6 +242,31 @@ void Encoder::FillArea(const Board* board,
                 area_it[index + 2 * num_intersections] = static_cast<float>(true);
             } else if (owner == (!to_move)) {
                 area_it[index + 3 * num_intersections] = static_cast<float>(true);
+            }
+        }
+    } else if (encoder_version == 3) {
+        for (const int color : {kBlack, kWhite}) {
+            auto safe_area = std::vector<bool>(num_intersections, false);
+            board->ComputePassAliveArea(safe_area, color, true, true);
+
+            const auto safe_it = area_it + (color == to_move ? 0 : 1) * num_intersections;
+            for (int index = 0; index < num_intersections; ++index) {
+                if (safe_area[index]) {
+                    safe_it[index] = static_cast<float>(true);
+                }
+            }
+        }
+
+        if (rule_set.GetScoring() == kArea) {
+            auto score_area = std::vector<float>{};
+            board->ComputeScoreArea(score_area, rule_set, {}, {});
+
+            for (int index = 0; index < num_intersections; ++index) {
+                if (score_area[index] != 0.f) {
+                    const int color = score_area[index] > 0.f ? kBlack : kWhite;
+                    area_it[index + (color == to_move ? 2 : 3) * num_intersections] =
+                        static_cast<float>(true);
+                }
             }
         }
     }
@@ -372,7 +397,7 @@ void Encoder::EncoderFeatures(const GameState& state,
                               const int encoder_version) const {
     auto board = state.GetPastBoard(0);
     const auto color = state.GetToMove();
-    const auto scoring = state.GetScoringRule();
+    const auto& rule_set = state.GetRuleSet();
     const auto shift = board->GetNumIntersections();
 
     if (encoder_version == 1) {
@@ -383,7 +408,7 @@ void Encoder::EncoderFeatures(const GameState& state,
         auto misc_it = it + 10 * shift;     // 4p, others
 
         FillKoMove(board.get(), ko_it);
-        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillArea(board.get(), color, rule_set, area_it, encoder_version);
         FillLiberties(board.get(), liberties_it, encoder_version);
         FillLadder(board.get(), ladder_it);
         FillMisc(state, misc_it, encoder_version);
@@ -395,13 +420,13 @@ void Encoder::EncoderFeatures(const GameState& state,
         auto misc_it = it + 13 * shift;     // 6p, others
 
         FillKoMove(board.get(), ko_it);
-        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillArea(board.get(), color, rule_set, area_it, encoder_version);
         FillLiberties(board.get(), liberties_it, encoder_version);
         FillLadder(board.get(), ladder_it);
         FillMisc(state, misc_it, encoder_version);
     } else if (encoder_version == 3) {
         auto ko_it = it + 0 * shift;              // 1p, ko move and superko moves
-        auto area_it = it + 1 * shift;            // 4p, pass-alive and pass-dead area
+        auto area_it = it + 1 * shift;            // 4p, safe area and scoring area
         auto liberties_it = it + 5 * shift;       // 8p, strings with 1 to 8 or more liberties
         auto ladder_it = it + 13 * shift;         // 4p, ladder features
         auto ladder_history_it = it + 17 * shift; // 2p, ladder stones 1 and 2 moves ago
@@ -410,7 +435,7 @@ void Encoder::EncoderFeatures(const GameState& state,
 
         FillKoMove(board.get(), ko_it);
         FillSuperkoMoves(state, ko_it);
-        FillArea(board.get(), color, scoring, area_it, encoder_version);
+        FillArea(board.get(), color, rule_set, area_it, encoder_version);
         FillLiberties(board.get(), liberties_it, encoder_version);
         FillLadder(board.get(), ladder_it);
         FillLadderHistory(state, ladder_history_it);

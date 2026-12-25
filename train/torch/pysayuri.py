@@ -707,7 +707,8 @@ class Board(object):
     def get_features(self):
         # planes 1 -24 : last 8 history moves
         # plane     25 : ko move
-        # planes 26-29 : pass-alive and pass-dead area
+        # planes 26-27 : pass-alive and pass-dead area, always 0
+        # planes 28-29 : area
         # planes 30-37 : strings with 1, 2, 3, 4, 5, 6, 7 and 8 or more liberties
         # planes 38-41 : ladder features
         # planes 42-43 : stones capturable in a ladder 1 and 2 moves ago

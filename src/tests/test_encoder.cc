@@ -23,6 +23,15 @@ GameState MakeState(const int board_size, const std::string& rule_set, const Mov
     return state;
 }
 
+GameState MakeState(const std::vector<std::string>& rows, const std::string& rule_set) {
+    GameState state;
+    state.Reset(static_cast<int>(rows.size()), 7.5f, RuleSet::Get().FromText(rule_set));
+    ForEachStone(rows, [&](const int x, const int y, const int color) {
+        state.PlayMove(state.GetVertex(x, y), color);
+    });
+    return state;
+}
+
 // The plane counts from 0, one less than the plane numbers in encoder.h.
 float PlaneAt(const GameState& state,
               const int encoder_version,
@@ -31,6 +40,17 @@ float PlaneAt(const GameState& state,
     const auto planes =
         Encoder::Get().GetPlanes(state, Symmetry::kIdentitySymmetry, encoder_version);
     return planes[plane * state.GetNumIntersections() + IndexOf(state.board_, point)];
+}
+
+// The black wall on row 2 and C1 has two eyes, A1-B1 and D1-E1.
+Moves MakeTwoEyesMoves() {
+    auto moves = Moves{};
+    for (const auto point : {"A2", "B2", "C2", "D2", "E2"}) {
+        moves.emplace_back(point, kBlack);
+        moves.emplace_back("pass", kWhite);
+    }
+    moves.emplace_back("C1", kBlack);
+    return moves;
 }
 
 } // namespace
@@ -48,14 +68,7 @@ UNITEST(Encoder, HistoryPlanesHoldTheStonesOfTheSideToMoveFirst) {
 }
 
 UNITEST(Encoder, SafeAreaPlanesPutTheSideToMoveFirst) {
-    // The black wall on row 2 and C1 has two eyes, A1-B1 and D1-E1.
-    auto moves = Moves{};
-    for (const auto point : {"A2", "B2", "C2", "D2", "E2"}) {
-        moves.emplace_back(point, kBlack);
-        moves.emplace_back("pass", kWhite);
-    }
-    moves.emplace_back("C1", kBlack);
-    auto state = MakeState(5, "chinese", moves);
+    auto state = MakeState(5, "chinese", MakeTwoEyesMoves());
 
     EXPECT_EQ(PlaneAt(state, 3, 26, "A1"), 1.f);
     EXPECT_EQ(PlaneAt(state, 3, 25, "A1"), 0.f);
@@ -249,13 +262,64 @@ UNITEST(Encoder, KomiPlanesTakeThePenaltyFromTheSideToMove) {
     EXPECT_NEAR(PlaneAt(state, 3, 52, "E5"), 0.35f, 1e-6f);
 }
 
-UNITEST(Encoder, TerritoryLeavesTheAreaPlanesEmpty) {
-    const auto moves = Moves{{"E5", kBlack}, {"pass", kWhite}};
-    const auto area = MakeState(9, "chinese", moves);
-    const auto territory = MakeState(9, "japanese", moves);
+UNITEST(Encoder, TerritoryFillsTheSafeAreaButNotTheScoringPlanes) {
+    const auto state = MakeState(5, "japanese", MakeTwoEyesMoves());
 
-    EXPECT_EQ(PlaneAt(area, 3, 27, "A1"), 1.f);
-    EXPECT_EQ(PlaneAt(territory, 3, 27, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 26, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 26, "C2"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 25, "A1"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 26, "C3"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 28, "A1"), 0.f);
+}
+
+UNITEST(Encoder, ScoringPlanesLeaveOutTheSekiEyesUnderTheSekiTax) {
+    // Black is to move, and A3 is a white eye in seki.
+    const auto chinese = MakeState(kSmallSekiRows, "chinese");
+    const auto seki_tax = MakeState(kSmallSekiRows, "scoring=area,tax=seki");
+
+    EXPECT_EQ(PlaneAt(chinese, 3, 28, "A3"), 1.f);
+    EXPECT_EQ(PlaneAt(seki_tax, 3, 28, "A3"), 0.f);
+    EXPECT_EQ(PlaneAt(seki_tax, 3, 28, "B3"), 1.f);
+    EXPECT_EQ(PlaneAt(seki_tax, 3, 27, "B2"), 1.f);
+
+    EXPECT_EQ(PlaneAt(seki_tax, 2, 28, "A3"), 1.f);
+}
+
+UNITEST(Encoder, ScoringPlanesLeaveOutTheTerritoryTheGroupTaxTakesWhole) {
+    // Black is to move and lives with the eyes A5 and C5.
+    const auto state =
+        MakeState({".X.XO", "XXXXO", "OOOOO", ".....", "....."}, "scoring=area,tax=group");
+
+    EXPECT_EQ(PlaneAt(state, 3, 27, "A5"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 27, "C5"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 27, "B5"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 28, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 25, "A5"), 1.f);
+}
+
+UNITEST(Encoder, ScoringPlanesLeaveOutTheBoundaryStonesUnderTheBoundaryTax) {
+    // Black is to move. A3 is removed, and B3 stays to connect C3.
+    const auto state =
+        MakeState({".XO..", ".XO..", "XXXO.", ".XO..", ".XO.."}, "scoring=area,tax=boundary");
+
+    for (const auto point : {"B5", "B3", "C3"}) {
+        EXPECT_EQ(PlaneAt(state, 3, 27, point), 0.f);
+    }
+    EXPECT_EQ(PlaneAt(state, 3, 27, "A3"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 27, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(state, 3, 28, "D3"), 0.f);
+    EXPECT_EQ(PlaneAt(state, 3, 28, "E3"), 1.f);
+}
+
+UNITEST(Encoder, EncoderTwoLeavesTheAreaPlanesEmptyUnderTerritory) {
+    const auto area = MakeState(5, "chinese", MakeTwoEyesMoves());
+    const auto territory = MakeState(5, "japanese", MakeTwoEyesMoves());
+
+    EXPECT_EQ(PlaneAt(area, 2, 26, "A1"), 1.f);
+    EXPECT_EQ(PlaneAt(area, 2, 28, "A1"), 1.f);
+    for (int plane = 25; plane <= 28; ++plane) {
+        EXPECT_EQ(PlaneAt(territory, 2, plane, "A1"), 0.f);
+    }
 }
 
 UNITEST(Encoder, EncoderVersionGivesTheNumberOfPlanes) {

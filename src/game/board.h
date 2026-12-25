@@ -213,6 +213,14 @@ public:
     // LadderType::kLadderAtari means that someone can atari opponent's ladder string.
     std::vector<std::uint32_t> GetLadderMap() const;
 
+    // Compute all pass-alive string.
+    // Mark all vital regions of pass-alive string if 'mark_vitals' is true.
+    // Mark all pass-dead regions if 'mark_pass_dead' is true.
+    void ComputePassAliveArea(std::vector<bool>& result,
+                              const int color,
+                              bool mark_vitals,
+                              bool mark_pass_dead) const;
+
     // Compute all safe area which both players don't need to play the move. Mark
     // all empty points seki if 'mark_seki' is true.
     void ComputeSafeArea(std::vector<bool>& result, bool mark_seki) const;
@@ -455,14 +463,6 @@ private:
     void UpdateZobristPass(const int new_pass, const int old_pass);
 
     void SetButton(const ButtonState button);
-
-    // Compute all pass-alive string.
-    // Mark all vital regions of pass-alive string if 'mark_vitals' is true.
-    // Mark all pass-dead regions if 'mark_pass_dead' is true.
-    void ComputePassAliveArea(std::vector<bool>& result,
-                              const int color,
-                              bool mark_vitals,
-                              bool mark_pass_dead) const;
 
     // Reture true if string is pass-alive (unconditional life).
     bool IsPassAliveString(const int vertex,
