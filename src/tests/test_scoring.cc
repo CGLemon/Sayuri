@@ -176,6 +176,14 @@ UNITEST(Scoring, GroupTaxTakesBothPointsOfARegionWithTwo) {
     EXPECT_NEAR(MapAt(board, rule_set, "A1"), -0.8f, 1e-4f);
 }
 
+UNITEST(Scoring, GroupTaxScoreHasNoRoundingError) {
+    // The tax leaves 0.6 on each empty point of black and 0.8 on white's, both inexact in float.
+    const auto board = MakeBoard(std::vector<std::string>(5, ".XO.."));
+
+    EXPECT_EQ(Score(board, "scoring=area,tax=group").black_score, -5.f);
+    EXPECT_EQ(Score(board, "stone-scoring").black_score, -5.f);
+}
+
 UNITEST(Scoring, BoundaryTaxKeepsTheStoneThatConnectsTheKo) {
     const auto board = MakeConnectedKoBoard();
     const auto rule_set = std::string{"scoring=area,tax=boundary"};

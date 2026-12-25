@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cstdlib>
+#include <numeric>
 #include <vector>
 
 #include "game/board.h"
@@ -174,12 +176,19 @@ float Board::ComputeScoreArea(std::vector<float>& result,
         }
     }
 
+    // Before the group tax, because the fractions it leaves on the points are inexact.
+    auto black_score = std::accumulate(std::begin(result), std::end(result), 0.f);
+
     if (rule_set.HasGroupTax()) {
+        // Positive for black's territory and negative for white's.
         auto territory_size = std::vector<int>(num_intersections_, 0);
-        for (const auto region : territory_region) {
-            if (region != kNoRegion) {
-                ++territory_size[region];
+        for (int idx = 0; idx < num_intersections_; ++idx) {
+            if (territory_region[idx] != kNoRegion) {
+                territory_size[territory_region[idx]] += owner[idx] == kBlack ? 1 : -1;
             }
+        }
+        for (const auto size : territory_size) {
+            black_score -= std::clamp(size, -2, 2);
         }
         // KataGo's fillScoring spreads the tax of 2 over the territory.
         for (int idx = 0; idx < num_intersections_; ++idx) {
@@ -187,18 +196,15 @@ float Board::ComputeScoreArea(std::vector<float>& result,
             if (region == kNoRegion) {
                 continue;
             }
-            const auto n = territory_size[region];
+            const auto n = std::abs(territory_size[region]);
             const auto value = n > 2 ? static_cast<float>(n - 2) / n : 0.f;
             result[idx] = owner[idx] == kBlack ? value : -value;
         }
     }
 
-    auto black_score = 0.f;
+    // The stones that the cleanup end or the owner area gives away count as captured.
     auto captured_balance = 0;
     for (int idx = 0; idx < num_intersections_; ++idx) {
-        black_score += result[idx];
-
-        // The stones that the cleanup end or the owner area gives away count as captured.
         const auto vtx = IndexToVertex(idx);
         const auto state = GetState(vtx);
         if (state != kEmpty && (scoring_board.GetState(vtx) != state || owner[idx] != state)) {
