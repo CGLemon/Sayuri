@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 
 #include "game/zobrist.h"
 
@@ -85,6 +86,8 @@ std::vector<ScoringRuleType> RuleSet::ParseScoring(const std::string& text,
 
 std::vector<RuleSet::Taxes>
 RuleSet::ParseTaxes(const std::string& text, const std::string& value, const bool allow_any) const {
+    static_assert(std::tuple_size_v<Taxes> == std::size(kTaxNames));
+
     if (allow_any && value == "any") {
         auto out = std::vector<Taxes>{};
         for (unsigned bits = 0; bits < (1u << std::size(kTaxNames)); ++bits) {
