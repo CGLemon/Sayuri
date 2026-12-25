@@ -47,7 +47,7 @@ public:
 
     void SetRuleSet(const RuleSet& rule_set);
 
-    // Set the end board after the cleanup of territory scoring.
+    // Set the end board after the cleanup of territory scoring, until the next move or undo.
     void SetCleanupEnd(const Board& cleanup_end);
 
     // Transfer GTP vertex string to vertex numeric.
@@ -200,6 +200,8 @@ private:
 
     void PushComment();
 
+    void ClearCleanupEnd();
+
     std::string GetStateString() const;
 
     std::vector<std::shared_ptr<const Board>> game_history_;
@@ -210,7 +212,7 @@ private:
 
     std::vector<std::string> comments_;
 
-    // Empty before the cleanup.
+    // Empty before the cleanup, and once the position changes after it.
     std::vector<int> cleanup_owner_;
     std::vector<int> cleanup_region_;
 

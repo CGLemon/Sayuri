@@ -30,8 +30,7 @@ void GameState::Reset(const int boardsize, const float komi, const RuleSet& rule
     handicap_ = 0;
     move_number_ = 0;
     last_comment_.clear();
-    cleanup_owner_.clear();
-    cleanup_region_.clear();
+    ClearCleanupEnd();
 }
 
 void GameState::SetBoardSize(const int boardsize) {
@@ -114,6 +113,7 @@ bool GameState::PlayMove(const int vtx, const int color) {
         ko_hash_history_.emplace_back(GetKoHash());
         game_history_.emplace_back(std::make_shared<Board>(board_));
         PushComment();
+        ClearCleanupEnd();
 
         return true;
     }
@@ -131,6 +131,7 @@ bool GameState::UndoMove() {
 
         winner_ = kUndecide;
         move_number_--;
+        ClearCleanupEnd();
 
         return true;
     }
@@ -365,6 +366,11 @@ void GameState::SetRuleSet(const RuleSet& rule_set) {
 void GameState::SetCleanupEnd(const Board& cleanup_end) {
     cleanup_end.ComputeOwnerArea(cleanup_owner_, {});
     cleanup_end.ComputeRegionArea(cleanup_region_, cleanup_owner_);
+}
+
+void GameState::ClearCleanupEnd() {
+    cleanup_owner_.clear();
+    cleanup_region_.clear();
 }
 
 bool GameState::IsGameOver() const {

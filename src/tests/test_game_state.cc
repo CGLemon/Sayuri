@@ -97,6 +97,24 @@ UNITEST(GameState, FinalScoreJudgesRegionsOnTheCleanupEnd) {
     EXPECT_NEAR(scoring_map[IndexOf(state.board_, "A1")], 1.f, 1e-4f);
 }
 
+UNITEST(GameState, PlayingOrUndoingAMoveDropsTheCleanupEnd) {
+    for (const auto undo : {false, true}) {
+        auto without_cleanup = MakeState(kDameBeforeCleanupRows, "japanese");
+        without_cleanup.PlayMove(kPass);
+        auto state = without_cleanup;
+        state.SetCleanupEnd(MakeBoard(kCleanupEndRows));
+        EXPECT_NE(state.GetFinalScore(kBlack), without_cleanup.GetFinalScore(kBlack));
+
+        for (auto* changed : {&state, &without_cleanup}) {
+            EXPECT_TRUE(undo ? changed->UndoMove() : changed->PlayMove(kPass));
+        }
+
+        EXPECT_EQ(state.GetFinalScore(kBlack), without_cleanup.GetFinalScore(kBlack));
+        EXPECT_TRUE(state.GetScoreArea() == without_cleanup.GetScoreArea());
+        EXPECT_TRUE(state.GetOwnership() == without_cleanup.GetOwnership());
+    }
+}
+
 UNITEST(GameState, HashDependsOnTheRuleSet) {
     auto chinese = MakeState(kSmallSekiRows, "chinese");
     auto japanese = MakeState(kSmallSekiRows, "japanese");
