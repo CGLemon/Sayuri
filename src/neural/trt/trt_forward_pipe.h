@@ -53,12 +53,6 @@ private:
         bool BuildNetwork(trt::InferPtr<nvinfer1::INetworkDefinition>& network);
 
         void SetComputationMode(cuda::CudaHandles* handles);
-        void FillOutputs(const std::vector<float>& batch_prob,
-                         const std::vector<float>& batch_prob_pass,
-                         const std::vector<float>& batch_value_misc,
-                         const std::vector<float>& batch_ownership,
-                         const std::vector<InputData>& batch_input,
-                         std::vector<OutputResult>& batch_output_result);
         void FreeCudaWeights();
 
         bool ReadFileBinary(const std::string& filename, std::string& out);

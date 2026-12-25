@@ -1484,91 +1484,18 @@ TrtForwardPipe::TrtEngine::BatchForward(const std::vector<InputData>& batch_inpu
     cuda::ReportCUDAErrors(cudaStreamSynchronize(cudaStreamPerThread));
 
     auto batch_output_result = std::vector<OutputResult>(batch_size);
-    FillOutputs(batch_prob,
-                batch_prob_pass,
-                batch_value_misc,
-                batch_ownership,
-                batch_input,
-                batch_output_result);
-    return batch_output_result;
-}
-
-void TrtForwardPipe::TrtEngine::FillOutputs(const std::vector<float>& batch_prob,
-                                            const std::vector<float>& batch_prob_pass,
-                                            const std::vector<float>& batch_value_misc,
-                                            const std::vector<float>& batch_ownership,
-                                            const std::vector<InputData>& batch_input,
-                                            std::vector<OutputResult>& batch_output_result) {
-    const int batch_size = static_cast<int>(batch_output_result.size());
-    const auto num_intersections = board_size_ * board_size_;
-    const auto outputs_version = weights_->outputs_version;
-    const auto probabilities_channels = weights_->probabilities_channels;
-    const auto pass_probability_outputs = weights_->pass_probability_outputs;
-    const auto value_misc_outputs = weights_->value_misc_outputs;
-    const auto ownership_channels = weights_->ownership_channels;
-
-    if (outputs_version == 1) {
-        for (int b = 0; b < batch_size; ++b) {
-            auto& output_result = batch_output_result[b];
-            const auto& input = batch_input[b];
-            const int pol_offset = probabilities_channels * num_intersections;
-            const int own_offset = ownership_channels * num_intersections;
-            for (int idx = 0; idx < num_intersections; ++idx) {
-                const int pol_index =
-                    b * pol_offset +
-                    static_cast<int>(PolicyBufferOffset::kNormal) * num_intersections + idx;
-                const int own_index = b * own_offset + idx;
-                output_result.probabilities[idx] = batch_prob[pol_index];
-                output_result.ownership[idx] = batch_ownership[own_index];
-            }
-            output_result.pass_probability = batch_prob_pass[b * pass_probability_outputs];
-
-            output_result.wdl[0] = batch_value_misc[b * value_misc_outputs + 0];
-            output_result.wdl[1] = batch_value_misc[b * value_misc_outputs + 1];
-            output_result.wdl[2] = batch_value_misc[b * value_misc_outputs + 2];
-            output_result.stm_winrate = batch_value_misc[b * value_misc_outputs + 3];
-            output_result.final_score = batch_value_misc[b * value_misc_outputs + 4];
-            output_result.q_error = 0.0f;
-            output_result.score_error = 0.0f;
-
-            output_result.offset = PolicyBufferOffset::kNormal;
-            output_result.board_size = input.board_size;
-            output_result.komi = input.komi;
-            output_result.fp16 = handles_.fp16;
-        }
-    } else {
-        for (int b = 0; b < batch_size; ++b) {
-            auto& output_result = batch_output_result[b];
-            const auto& input = batch_input[b];
-            const int pol_offset = probabilities_channels * num_intersections;
-            const int own_offset = ownership_channels * num_intersections;
-            for (int idx = 0; idx < num_intersections; ++idx) {
-                const int pol_index =
-                    b * pol_offset + static_cast<int>(input.offset) * num_intersections + idx;
-                const int own_index = b * own_offset + idx;
-                output_result.probabilities[idx] = batch_prob[pol_index];
-                output_result.ownership[idx] = batch_ownership[own_index];
-                if (outputs_version == 3) {
-                    output_result.scoring[idx] = batch_ownership[own_index + num_intersections];
-                }
-            }
-            output_result.pass_probability =
-                batch_prob_pass[b * pass_probability_outputs + static_cast<int>(input.offset)];
-
-            output_result.wdl[0] = batch_value_misc[b * value_misc_outputs + 0];
-            output_result.wdl[1] = batch_value_misc[b * value_misc_outputs + 1];
-            output_result.wdl[2] = batch_value_misc[b * value_misc_outputs + 2];
-            output_result.stm_winrate = batch_value_misc[b * value_misc_outputs + 3];
-            output_result.final_score = batch_value_misc[b * value_misc_outputs + 8];
-            output_result.q_error = batch_value_misc[b * value_misc_outputs + 13];
-            output_result.score_error = batch_value_misc[b * value_misc_outputs + 14];
-
-            output_result.offset = input.offset;
-            output_result.board_size = input.board_size;
-            output_result.komi = input.komi;
-            output_result.fp16 = handles_.fp16;
-        }
+    for (int b = 0; b < batch_size; ++b) {
+        batch_output_result[b].Fill(*weights_,
+                                    batch_input[b],
+                                    board_size_,
+                                    b,
+                                    batch_prob,
+                                    batch_prob_pass,
+                                    batch_value_misc,
+                                    batch_ownership);
+        batch_output_result[b].fp16 = handles_.fp16;
     }
+    return batch_output_result;
 }
 
 void TrtForwardPipe::TrtEngine::FreeCudaWeights() {

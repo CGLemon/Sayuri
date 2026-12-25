@@ -268,12 +268,17 @@ void DNNLoader::CheckMisc(NetInfo& netinfo, NetStack& netstack, NetStruct& netst
     weights_->outputs_version = versions.outputs;
     weights_->input_channels = Encoder::GetInputChannels(versions.encoder);
 
-    if (versions.outputs >= 2) {
+    if (versions.outputs == 3) {
         weights_->probabilities_channels = 5;
         weights_->pass_probability_outputs = 5;
-        weights_->ownership_channels = versions.outputs == 3 ? 2 : 1;
+        weights_->ownership_channels = 2;
         weights_->value_misc_outputs = 15;
-    } else {
+    } else if (versions.outputs == 2) {
+        weights_->probabilities_channels = 5;
+        weights_->pass_probability_outputs = 5;
+        weights_->ownership_channels = 1;
+        weights_->value_misc_outputs = 15;
+    } else if (versions.outputs == 1) {
         weights_->probabilities_channels = 1;
         weights_->pass_probability_outputs = 1;
         weights_->ownership_channels = 1;
@@ -801,7 +806,7 @@ void DNNLoader::FillWeights(NetInfo& netinfo,
     if (weights_->version >= 5) {
         weights_->policy_head_channels = std::stoi(netinfo["PolicyHeadChannels"]);
         weights_->value_head_channels = std::stoi(netinfo["ValueHeadChannels"]);
-    } else {
+    } else if (weights_->version < 5) {
         weights_->policy_head_channels = std::stoi(netinfo["PolicyExtract"]);
         weights_->value_head_channels = std::stoi(netinfo["ValueExtract"]);
     }

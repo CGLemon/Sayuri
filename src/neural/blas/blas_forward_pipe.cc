@@ -646,70 +646,10 @@ OutputResult BlasForwardPipe::Forward(const InputData& inpnts) {
     // Now copy the result.
     auto result = OutputResult{};
 
-    FillOutputs(output_prob, output_pass, output_misc, output_ownership, inpnts, result);
+    result.Fill(
+        *weights_, inpnts, board_size, 0, output_prob, output_pass, output_misc, output_ownership);
 
     return result;
-}
-
-void BlasForwardPipe::FillOutputs(const std::vector<float>& output_prob,
-                                  const std::vector<float>& output_pass,
-                                  const std::vector<float>& output_misc,
-                                  const std::vector<float>& output_ownership,
-                                  const InputData& inpnts,
-                                  OutputResult& output) {
-    const auto board_size = inpnts.board_size;
-    const auto num_intersections = board_size * board_size;
-    const auto outputs_version = weights_->outputs_version;
-
-    if (outputs_version == 1) {
-        std::copy(std::begin(output_prob),
-                  std::begin(output_prob) + num_intersections,
-                  std::begin(output.probabilities));
-        output.pass_probability = output_pass[0];
-
-        output.wdl[0] = output_misc[0];
-        output.wdl[1] = output_misc[1];
-        output.wdl[2] = output_misc[2];
-        output.stm_winrate = output_misc[3];
-        output.final_score = output_misc[4];
-        output.q_error = 0.0f;
-        output.score_error = 0.0f;
-
-        std::copy(std::begin(output_ownership),
-                  std::begin(output_ownership) + num_intersections,
-                  std::begin(output.ownership));
-
-        output.offset = PolicyBufferOffset::kNormal;
-        output.board_size = board_size;
-        output.komi = inpnts.komi;
-        output.fp16 = false;
-    } else {
-        auto pol_it = std::begin(output_prob) + (int)inpnts.offset * num_intersections;
-        std::copy(pol_it, pol_it + num_intersections, std::begin(output.probabilities));
-        output.pass_probability = output_pass[(int)inpnts.offset];
-
-        output.wdl[0] = output_misc[0];
-        output.wdl[1] = output_misc[1];
-        output.wdl[2] = output_misc[2];
-        output.stm_winrate = output_misc[3];
-        output.final_score = output_misc[8];
-        output.q_error = output_misc[13];
-        output.score_error = output_misc[14];
-
-        std::copy(std::begin(output_ownership),
-                  std::begin(output_ownership) + num_intersections,
-                  std::begin(output.ownership));
-        if (outputs_version == 3) {
-            std::copy(std::begin(output_ownership) + num_intersections,
-                      std::begin(output_ownership) + 2 * num_intersections,
-                      std::begin(output.scoring));
-        }
-
-        output.offset = inpnts.offset;
-        output.board_size = board_size;
-        output.komi = inpnts.komi;
-        output.fp16 = false;
-    }
 }
 
 bool BlasForwardPipe::Valid() const {

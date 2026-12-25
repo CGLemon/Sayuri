@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "game/types.h"
 #include "neural/description.h"
@@ -48,6 +49,17 @@ struct OutputResult {
         board_size = other.board_size;
         komi = other.komi;
     }
+
+    // Fill the result with the b-th entry of the batch. 'nn_board_size' may be larger
+    // than the board of 'input'.
+    void Fill(const DNNWeights& weights,
+              const InputData& input,
+              const int nn_board_size,
+              const int b,
+              const std::vector<float>& batch_prob,
+              const std::vector<float>& batch_prob_pass,
+              const std::vector<float>& batch_value_misc,
+              const std::vector<float>& batch_ownership);
 
     bool fp16{false};
     int board_size{-1};

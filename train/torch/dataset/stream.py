@@ -103,6 +103,22 @@ class BatchGenerator:
         self.encoder_version = encoder_version
         self.input_channels = INPUT_CHANNELS[encoder_version]
 
+    def _get_misc_vals(self, data):
+        # The engine multiplies by the float32 reciprocals, so do the same here to
+        # get the same bits.
+        f32 = np.float32
+        side_komi = f32(data.komi) if data.to_move == 1 else -f32(data.komi)
+        komi_val = side_komi * (f32(1) / f32(20))
+        size_val = f32(data.board_size**2) * (f32(1) / f32(361))
+        if self.encoder_version == 3:
+            ratio = np.minimum(data.liberties, 24).astype(np.float32) * (f32(1) / f32(24))
+            ratio = np.reshape(ratio, (data.board_size, data.board_size))
+            capture_val = f32(data.capture) * (f32(1) / f32(20))
+            return [ratio, data.rule, data.tax_seki, data.tax_group, data.tax_boundary,
+                    data.button, capture_val, data.wave, komi_val, -komi_val, size_val, 1]
+        elif self.encoder_version == 2:
+            return [data.rule, data.wave, komi_val, -komi_val, size_val, 1]
+
     def _wrap_data(self, data):
         nn_board_size = self.nn_board_size
         nn_num_intersections = self.nn_num_intersections
@@ -129,21 +145,7 @@ class BatchGenerator:
             plane = data.planes[p]
             input_planes[p, 0:board_size, 0:board_size] = np.reshape(plane, (board_size, board_size))[:, :]
 
-        # The engine multiplies by the float32 reciprocals, so do the same here to
-        # get the same bits.
-        f32 = np.float32
-        side_komi = f32(data.komi) if data.to_move == 1 else -f32(data.komi)
-        komi_val = side_komi * (f32(1) / f32(20))
-        size_val = f32(data.board_size**2) * (f32(1) / f32(361))
-        if self.encoder_version == 2:
-            misc_vals = [data.rule, data.wave, komi_val, -komi_val, size_val, 1]
-        else:
-            ratio = np.minimum(data.liberties, 24).astype(np.float32) * (f32(1) / f32(24))
-            ratio = np.reshape(ratio, (board_size, board_size))
-            capture_val = f32(data.capture) * (f32(1) / f32(20))
-            misc_vals = [ratio, data.rule, data.tax_seki, data.tax_group, data.tax_boundary,
-                         data.button, capture_val, data.wave, komi_val, -komi_val, size_val, 1]
-        for p, val in enumerate(misc_vals):
+        for p, val in enumerate(self._get_misc_vals(data)):
             input_planes[num_binary_planes + p, 0:board_size, 0:board_size] = val
 
         # probabilities

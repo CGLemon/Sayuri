@@ -216,7 +216,7 @@ void Encoder::FillArea(const Board* board,
                 area_it[index] = static_cast<float>(true);
             }
         }
-    } else {
+    } else if (encoder_version == 2 || encoder_version == 3) {
         if (scoring == kTerritory) {
             return;
         }
@@ -251,7 +251,12 @@ void Encoder::FillLiberties(const Board* board,
                             std::vector<float>::iterator liberties_it,
                             const int encoder_version) const {
     const auto num_intersections = board->GetNumIntersections();
-    const auto num_planes = encoder_version == 3 ? 8 : 4;
+    auto num_planes = 0;
+    if (encoder_version == 3) {
+        num_planes = 8;
+    } else if (encoder_version == 1 || encoder_version == 2) {
+        num_planes = 4;
+    }
 
     for (int index = 0; index < num_intersections; ++index) {
         auto vtx = board->IndexToVertex(index);

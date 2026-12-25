@@ -55,6 +55,10 @@ class Network(nn.Module):
         self.renorm_clipping = {"rmax" : cfg.renorm_max_r, "dmax" : cfg.renorm_max_d}
         self.value_misc = 15
         self.policy_outs = 5
+        if self.outputs_version == 3:
+            self.ownership_channels = 2
+        elif self.outputs_version == 2:
+            self.ownership_channels = 1
         self.stack = cfg.stack
         self.version = 6
 
@@ -132,7 +136,7 @@ class Network(nn.Module):
         )
         self.ownership_conv = Convolve(
             in_channels=self.value_head_channels,
-            out_channels=2 if self.outputs_version == 3 else 1,
+            out_channels=self.ownership_channels,
             kernel_size=1,
             activation="identity",
             collector=self.layers_collector
