@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -16,26 +17,26 @@
 namespace {
 
 struct NamedRuleSet {
-    const char* name;
-    const char* rule_set;
+    std::string name;
+    std::string rule_set;
 };
 
-constexpr NamedRuleSet kNamedRuleSets[] = {
+const std::array<NamedRuleSet, 4> kNamedRuleSets = {{
     {"chinese", "scoring=area"},
     {"japanese", "scoring=territory,tax=seki"},
     {"stone-scoring", "scoring=area,tax=seki+group"},
     {"sunjang", "scoring=area,tax=seki+boundary"},
-};
+}};
 
 // Indexed by ScoringRuleType.
-constexpr const char* kScoringNames[] = {"area", "territory"};
+const std::array<std::string, 2> kScoringNames = {"area", "territory"};
 
-constexpr const char* kTaxNames[] = {"seki", "group", "boundary"};
+const std::array<std::string, 3> kTaxNames = {"seki", "group", "boundary"};
 constexpr std::size_t kSekiTax = 0;
 constexpr std::size_t kGroupTax = 1;
 constexpr std::size_t kBoundaryTax = 2;
 
-using Taxes = std::array<bool, std::size(kTaxNames)>;
+using Taxes = std::array<bool, 3>;
 
 // Every value a rule set allows for each key: one value each, unless "any" expands it.
 struct Pattern {
@@ -53,13 +54,13 @@ bool IsFinite(const double value) {
     return (bits & 0x7ff0000000000000u) != 0x7ff0000000000000u;
 }
 
-const char* FindNamedRuleSet(const std::string& name) {
+std::optional<std::string> FindNamedRuleSet(const std::string& name) {
     for (const auto& named : kNamedRuleSets) {
         if (name == named.name) {
             return named.rule_set;
         }
     }
-    return nullptr;
+    return std::nullopt;
 }
 
 std::vector<std::string> Split(const std::string& text, const char delimiter) {
@@ -201,8 +202,8 @@ RuleSet::RuleSet(const ScoringRuleType scoring,
 }
 
 RuleSet RuleSet::FromName(const std::string& name) {
-    if (const auto* rule_set = FindNamedRuleSet(name)) {
-        return FromRuleSet(rule_set);
+    if (const auto rule_set = FindNamedRuleSet(name)) {
+        return FromRuleSet(*rule_set);
     }
     throw std::invalid_argument("unknown rule name '" + name + "'");
 }
@@ -216,8 +217,8 @@ RuleSet RuleSet::FromRuleSet(const std::string& rule_set) {
 }
 
 RuleSet RuleSet::FromText(const std::string& text) {
-    if (const auto* rule_set = FindNamedRuleSet(text)) {
-        return FromRuleSet(rule_set);
+    if (const auto rule_set = FindNamedRuleSet(text)) {
+        return FromRuleSet(*rule_set);
     }
     return FromRuleSet(text);
 }
@@ -279,8 +280,8 @@ std::string RuleSet::ToString() const {
             return named.name;
         }
     }
-    auto out = std::string{"scoring="} + kScoringNames[scoring_];
-    const auto* separator = ",tax=";
+    auto out = "scoring=" + kScoringNames[scoring_];
+    auto separator = std::string{",tax="};
     for (std::size_t i = 0; i < taxes_.size(); ++i) {
         if (taxes_[i]) {
             out += separator;
