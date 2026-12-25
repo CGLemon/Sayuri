@@ -26,9 +26,9 @@ public:
      *                    2. opponent player's stones on board
      *                    3. last move
      * plane     25 : ko move and superko moves
-     * planes 26-27 : pass-alive and pass-dead area
-     * planes 28-29 : points left after the taxes if the game ended now, empty under
-     *                territory scoring
+     * planes 26-27 : safe area, which is pass-alive or pass-dead
+     * planes 28-29 : scoring, 1 on the points that still count after the taxes if the
+     *                game ended now, always 0 under territory scoring
      * planes 30-37 : strings with 1, 2, 3, 4, 5, 6, 7 and 8 or more liberties
      * planes 38-41 : ladder features
      * planes 42-43 : stones capturable in a ladder 1 and 2 moves ago

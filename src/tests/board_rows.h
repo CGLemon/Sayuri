@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "game/board.h"
+#include "game/game_state.h"
+#include "game/rule_set.h"
 #include "game/types.h"
 
 // From the page seki-with-eyes-question-7 of Sensei's Library. A3 and A1 are white eyes
@@ -38,6 +40,15 @@ inline Board MakeBoard(const std::vector<std::string>& rows) {
         board.PlayMoveAssumeLegal(board.GetVertex(x, y), color);
     });
     return board;
+}
+
+inline GameState MakeState(const std::vector<std::string>& rows, const std::string& rule_set) {
+    GameState state;
+    state.Reset(static_cast<int>(rows.size()), 0.f, RuleSet::Get().FromText(rule_set));
+    ForEachStone(rows, [&](const int x, const int y, const int color) {
+        state.PlayMove(state.GetVertex(x, y), color);
+    });
+    return state;
 }
 
 // A GTP point such as "C3".

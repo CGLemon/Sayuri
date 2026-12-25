@@ -426,7 +426,7 @@ void Encoder::EncoderFeatures(const GameState& state,
         FillMisc(state, misc_it, encoder_version);
     } else if (encoder_version == 3) {
         auto ko_it = it + 0 * shift;              // 1p, ko move and superko moves
-        auto area_it = it + 1 * shift;            // 4p, safe area and scoring area
+        auto area_it = it + 1 * shift;            // 4p, safe area and scoring
         auto liberties_it = it + 5 * shift;       // 8p, strings with 1 to 8 or more liberties
         auto ladder_it = it + 13 * shift;         // 4p, ladder features
         auto ladder_history_it = it + 17 * shift; // 2p, ladder stones 1 and 2 moves ago

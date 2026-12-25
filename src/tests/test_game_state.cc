@@ -18,15 +18,6 @@ GameState MakeStateWithKomi(const float komi) {
     return state;
 }
 
-GameState MakeState(const std::vector<std::string>& rows, const std::string& rule_set) {
-    GameState state;
-    state.Reset(static_cast<int>(rows.size()), 0.f, RuleSet::Get().FromText(rule_set));
-    ForEachStone(rows, [&](const int x, const int y, const int color) {
-        state.PlayMove(state.GetVertex(x, y), color);
-    });
-    return state;
-}
-
 GameState MakeEmptyState(const std::string& rule_set) {
     GameState state;
     state.Reset(9, 0.f, RuleSet::Get().FromText(rule_set));
