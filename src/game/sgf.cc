@@ -210,8 +210,12 @@ std::optional<RuleSet> SgfNode::GetRuleSet() const {
     if (!res) {
         return std::nullopt;
     }
+    auto rule = *res;
+    for (auto& c : rule) {
+        c = std::tolower(static_cast<unsigned char>(c));
+    }
     try {
-        return RuleSet::Get().FromText(*res);
+        return RuleSet::Get().FromText(rule);
     } catch (const std::invalid_argument&) {
         return std::nullopt;
     }
@@ -227,13 +231,14 @@ SgfNode* SgfNode::GetChild(unsigned int index) {
 // This follows the entire line, and doesn't really need the intermediate
 // states, just the moves. As a consequence, states that contain more than
 // just moves won't have any effect.
-GameState SgfNode::GetMainLineState(unsigned int movenum, const RuleSet& rule_set) {
+GameState SgfNode::GetMainLineState(unsigned int movenum) {
     auto link = this;
 
     // This initializes a starting state from a GameState and
     // sets up the game history.
     GameState main_state = GetState();
-    main_state.SetRuleSet(rule_set);
+    // Before the moves, because the rule decides whether a pass presses the button.
+    main_state.SetRuleSet(GetRuleSet().value_or(RuleSet{}));
 
     for (unsigned int i = 0; i <= movenum && link != nullptr; i++) {
         // root position has no associated move
@@ -495,19 +500,18 @@ Sgf& Sgf::Get() {
     return sgf;
 }
 
-GameState Sgf::FromFile(std::string filename, unsigned int movenum, const RuleSet& rule_set) {
+GameState Sgf::FromFile(std::string filename, unsigned int movenum) {
     auto node = SgfParser::Get().ParseFromFile(filename);
-    const auto sgf_rule_set = node->GetRuleSet();
-    if (!sgf_rule_set) {
-        LOGGING << "The SGF has no RU that Sayuri reads, so the rule stays "
-                << rule_set.ToString(false) << ".\n";
+    if (!node->GetRuleSet()) {
+        LOGGING << "The SGF has no RU that Sayuri reads, so the rule is "
+                << RuleSet{}.ToString(false) << ".\n";
     }
-    return node->GetMainLineState(movenum, sgf_rule_set.value_or(rule_set));
+    return node->GetMainLineState(movenum);
 }
 
 GameState Sgf::FromString(std::string sgfstring, unsigned int movenum) {
     auto node = SgfParser::Get().ParseFromString(sgfstring);
-    return node->GetMainLineState(movenum, RuleSet{});
+    return node->GetMainLineState(movenum);
 }
 
 template <typename T> std::string MakePropertyString(std::string property, T value) {

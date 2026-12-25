@@ -1,8 +1,11 @@
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "game/game_state.h"
 #include "game/rule_set.h"
 #include "game/sgf.h"
+#include "game/types.h"
 #include "tests/unitest.h"
 
 namespace {
@@ -13,6 +16,28 @@ std::string WrittenRule(const std::string& rule_set, const bool use_rule_name) {
     const auto sgf = Sgf::Get().ToString(state, use_rule_name);
     const auto begin = sgf.find("RU[") + 3;
     return sgf.substr(begin, sgf.find(']', begin) - begin);
+}
+
+// 'rule' is a whole RU property, or empty.
+std::string SgfWithRule(const std::string& rule) {
+    return "(;GM[1]FF[4]SZ[9]KM[6]" + rule + ";B[ee];W[tt])";
+}
+
+std::string RuleFromString(const std::string& rule) {
+    return Sgf::Get().FromString(SgfWithRule(rule), 9999).GetRuleSet().ToString(false);
+}
+
+GameState StateFromFile(const std::string& rule) {
+    const auto filename =
+        (std::filesystem::temp_directory_path() / "sayuri_test_rule.sgf").string();
+    std::ofstream{filename} << SgfWithRule(rule);
+    const auto state = Sgf::Get().FromFile(filename, 9999);
+    std::filesystem::remove(filename);
+    return state;
+}
+
+std::string RuleFromFile(const std::string& rule) {
+    return StateFromFile(rule).GetRuleSet().ToString(false);
 }
 
 } // namespace
@@ -28,4 +53,43 @@ UNITEST(Sgf, ToStringWritesTheRuleNameOnRequest) {
     EXPECT_EQ(WrittenRule("scoring=territory,tax=seki", false), "scoring=territory,tax=seki");
     EXPECT_EQ(WrittenRule("scoring=territory,tax=seki", true), "japanese");
     EXPECT_EQ(WrittenRule("scoring=area,tax=group", true), "scoring=area,tax=group");
+}
+
+UNITEST(Sgf, FromStringTakesTheRuleOfRu) {
+    EXPECT_EQ(RuleFromString("RU[scoring=territory,tax=seki]"), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleFromString("RU[japanese]"), "scoring=territory,tax=seki");
+}
+
+UNITEST(Sgf, FromStringIgnoresTheCaseOfRu) {
+    EXPECT_EQ(RuleFromString("RU[Japanese]"), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleFromString("RU[CHINESE]"), "scoring=area");
+    EXPECT_EQ(RuleFromString("RU[Scoring=Territory,Tax=Seki]"), "scoring=territory,tax=seki");
+}
+
+UNITEST(Sgf, FromStringTakesTheChineseRuleWithoutAReadableRu) {
+    EXPECT_EQ(RuleFromString(""), "scoring=area");
+    EXPECT_EQ(RuleFromString("RU[Korean]"), "scoring=area");
+}
+
+UNITEST(Sgf, FromStringPressesTheButtonOnAPass) {
+    const auto state = Sgf::Get().FromString(SgfWithRule("RU[scoring=area,button=true]"), 9999);
+
+    EXPECT_TRUE(state.GetPastBoard(1)->GetButton() == ButtonState::kAvailable);
+    EXPECT_TRUE(state.GetPastBoard(0)->GetButton() == ButtonState::kPressedByWhite);
+}
+
+UNITEST(Sgf, FromFileReadsRuLikeFromString) {
+    EXPECT_EQ(RuleFromFile("RU[scoring=territory,tax=seki]"), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleFromFile("RU[Japanese]"), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleFromFile("RU[CHINESE]"), "scoring=area");
+    EXPECT_EQ(RuleFromFile("RU[Scoring=Territory,Tax=Seki]"), "scoring=territory,tax=seki");
+    EXPECT_EQ(RuleFromFile(""), "scoring=area");
+    EXPECT_EQ(RuleFromFile("RU[Korean]"), "scoring=area");
+}
+
+UNITEST(Sgf, FromFilePressesTheButtonOnAPass) {
+    const auto state = StateFromFile("RU[scoring=area,button=true]");
+
+    EXPECT_TRUE(state.GetPastBoard(1)->GetButton() == ButtonState::kAvailable);
+    EXPECT_TRUE(state.GetPastBoard(0)->GetButton() == ButtonState::kPressedByWhite);
 }

@@ -20,10 +20,10 @@ public:
 
     SgfNode* GetChild(unsigned int index);
 
-    // 'rule_set' decides whether a pass presses the button.
-    GameState GetMainLineState(unsigned int movenum, const RuleSet& rule_set);
+    // Replays the main line under the rule of RU, or else the chinese rule.
+    GameState GetMainLineState(unsigned int movenum);
 
-    // The rule set of RU, if it is a name or a rule set that Sayuri writes.
+    // The rule set of RU, if it is a name or a rule set that Sayuri writes, in any case.
     std::optional<RuleSet> GetRuleSet() const;
 
 private:
@@ -65,9 +65,8 @@ class Sgf {
 public:
     static Sgf& Get();
 
-    // Get the main line state from the first game in the SGF file. Without the RU of
-    // Sayuri, the state takes 'rule_set'.
-    GameState FromFile(std::string filename, unsigned int movenum, const RuleSet& rule_set);
+    // Get the main line state from the first game in the SGF file.
+    GameState FromFile(std::string filename, unsigned int movenum);
 
     // Get the main line state from the SGF string.
     GameState FromString(std::string sgfstring, unsigned int movenum);

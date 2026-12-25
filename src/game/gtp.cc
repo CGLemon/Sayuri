@@ -217,8 +217,7 @@ std::string GtpLoop::Execute(Splitter& spt, bool& try_ponder) {
             }
         }
         try {
-            agent_->GetState() =
-                Sgf::Get().FromFile(filename, movenum, agent_->GetState().GetRuleSet());
+            agent_->GetState() = Sgf::Get().FromFile(filename, movenum);
             out << GtpSuccess("");
         } catch (const std::exception& e) {
             out << GtpFail(Format("invalid SGF file, cause %s.", e.what()));
