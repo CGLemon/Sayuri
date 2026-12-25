@@ -50,12 +50,11 @@ struct OutputResult {
         komi = other.komi;
     }
 
-    // Fill the result with the b-th entry of the batch. 'nn_board_size' may be larger
-    // than the board of 'input'.
+    // 'nn_board_size' may be larger than the board of 'input'. The caller sets 'fp16'.
     void Fill(const DNNWeights& weights,
               const InputData& input,
               const int nn_board_size,
-              const int b,
+              const int batch_index,
               const std::vector<float>& batch_prob,
               const std::vector<float>& batch_prob_pass,
               const std::vector<float>& batch_value_misc,
